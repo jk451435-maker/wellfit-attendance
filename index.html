@@ -1,0 +1,3098 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Well Fit 打卡系統</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+// SheetJS loaded above - pure JS, no dependencies
+
+
+</script>
+<style>
+/* ── 色彩系統 ── */
+:root {
+  --bg:      #f5f5f3;
+  --s1:      #ffffff;
+  --s2:      #f0eeeb;
+  --s3:      #e8e5e0;
+  --border:  #ddd9d3;
+  --border2: #c8c4bc;
+  --blue:    #2a3897;  /* 企業主色 深藍 */
+  --blueD:   #1f2a72;  /* 企業主色 深藍(加深,文字用) */
+  --gold:    #eabd18;  /* 企業金 點綴 */
+  --goldD:   #c99f0f;  /* 企業金(加深) */
+  --sage:    #4a7a52;
+  --rose:    #8f3f3f;
+  --amber:   #8a6a20;
+  --mauve:   #5a508a;
+  --text:    #1a1816;
+  --muted:   #a09890;
+  --muted2:  #6a6460;
+  --r: 9px;
+}
+
+/* ── 基礎 ── */
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+html, body { height:100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Noto Sans TC', sans-serif;
+  height: 100vh;
+  display: flex;
+  overflow: hidden;
+}
+
+/* ── 版面 ── */
+.sidebar {
+  width: 200px;
+  background: var(--s1);
+  border-right: 1px solid var(--border);
+  box-shadow: 2px 0 8px rgba(0,0,0,.06);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  height: 100vh;
+  overflow: hidden;
+  z-index: 10;
+}
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+.content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.5rem;
+  min-height: 0;
+}
+.content::-webkit-scrollbar { width: 4px; }
+.content::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+/* ── Sidebar ── */
+.sidebar-logo {
+  padding: 1.2rem 1rem;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  flex-shrink: 0;
+}
+.logo-mark {
+  width: 30px; height: 30px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #2a3897, #eabd18);
+  display: flex; align-items: center; justify-content: center;
+  font-size: .95rem;
+  flex-shrink: 0;
+}
+.logo-name { font-size: .9rem; font-weight: 700; letter-spacing: -.01em; }
+.logo-name em { color: var(--blueD); font-style: normal; }
+
+.nav { padding: .5rem .4rem; flex: 1; overflow-y: auto; min-height: 0; }
+.nav-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .55rem .8rem;
+  border-radius: 7px;
+  border: none;
+  background: none;
+  color: var(--muted2);
+  font-family: 'Noto Sans TC', sans-serif;
+  font-size: .84rem;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+  text-align: left;
+  margin-bottom: 2px;
+}
+.nav-btn:hover { color: var(--text); background: var(--s2); }
+.nav-btn.active { color: var(--blueD); background: rgba(42,56,151,.1); font-weight: 600; }
+.nav-btn .ni { font-size: .95rem; width: 18px; text-align: center; flex-shrink: 0; }
+
+.sidebar-foot {
+  padding: .6rem .5rem;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+#adminChip {
+  display: none;
+  padding: .3rem .6rem;
+  border-radius: 6px;
+  background: rgba(158,128,64,.1);
+  border: 1px solid rgba(158,128,64,.2);
+  font-size: .72rem;
+  color: var(--amber);
+  margin-bottom: .4rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+  width: 100%;
+}
+#userChip {
+  display: none;
+  padding: .32rem .6rem;
+  border-radius: 6px;
+  background: rgba(42,56,151,.08);
+  border: 1px solid rgba(42,56,151,.18);
+  font-size: .72rem;
+  color: var(--blueD);
+  margin-bottom: .4rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Topbar ── */
+.topbar {
+  padding: .8rem 1.4rem;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--s1);
+  flex-shrink: 0;
+}
+.topbar-title { font-size: 1rem; font-weight: 700; letter-spacing: -.02em; }
+.topbar-title span { color: var(--blueD); }
+.topbar-right { display: flex; align-items: center; gap: .8rem; }
+.live-clock { font-family: 'JetBrains Mono', monospace; font-size: .8rem; color: var(--muted2); }
+#topUserBadge { font-size: .76rem; color: var(--muted2); }
+
+/* ── 頁面 ── */
+.page { display: none; }
+.page.active { display: block; }
+.pg-title { font-size: 1.2rem; font-weight: 800; letter-spacing: -.02em; margin-bottom: 1.1rem; }
+.pg-title span { color: var(--blueD); }
+
+/* ── Card ── */
+.card {
+  background: var(--s1);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  margin-bottom: 1rem;
+  overflow: hidden;
+}
+.card-hd {
+  padding: .8rem 1rem;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.card-hd-title { font-size: .76rem; font-weight: 600; color: var(--muted2); text-transform: uppercase; letter-spacing: .07em; }
+.card-bd { padding: 1rem; }
+
+/* ── Stats ── */
+.stats4 { display: grid; grid-template-columns: repeat(4,1fr); gap: .7rem; margin-bottom: 1rem; }
+.scard { background: var(--s1); border: 1px solid var(--border); border-radius: var(--r); padding: .8rem .9rem; }
+.sval { font-family: 'JetBrains Mono', monospace; font-size: 1.4rem; font-weight: 700; color: var(--blueD); line-height: 1; margin-bottom: .2rem; }
+.slbl { font-size: .7rem; color: var(--muted); }
+
+/* ── Forms ── */
+.fgrid { display: grid; gap: .75rem; margin-bottom: .75rem; }
+.fg2 { grid-template-columns: 1fr 1fr; }
+.fg3 { grid-template-columns: 1fr 1fr 1fr; }
+.fgrp { display: flex; flex-direction: column; gap: .28rem; }
+.fgrp label { font-size: .7rem; color: var(--muted2); text-transform: uppercase; letter-spacing: .06em; }
+input, select, textarea {
+  background: var(--s2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: 'Noto Sans TC', sans-serif;
+  font-size: .86rem;
+  padding: .5rem .8rem;
+  border-radius: 7px;
+  outline: none;
+  transition: border-color .15s;
+  width: 100%;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--blue); }
+textarea { resize: vertical; min-height: 52px; }
+
+/* ── Buttons ── */
+.btn {
+  padding: .45rem .95rem;
+  border-radius: 7px;
+  border: none;
+  cursor: pointer;
+  font-family: 'Noto Sans TC', sans-serif;
+  font-size: .82rem;
+  font-weight: 600;
+  transition: filter .15s, transform .15s;
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  white-space: nowrap;
+  position: relative;
+}
+.btn-gold { background: linear-gradient(135deg, #c99f0f, #eabd18); color: #1a1612; }
+.btn-gold:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.btn-sage { background: linear-gradient(135deg, #3d5e44, #6b8f72); color: #fff; }
+.btn-sage:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.btn-rose { background: linear-gradient(135deg, #5e3030, #8f5f5f); color: #fff; }
+.btn-rose:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.btn-ghost { background: transparent; border: 1px solid var(--border2); color: var(--muted2); }
+.btn-ghost:hover { border-color: var(--blue); color: var(--blueD); }
+.btn-sm { padding: .28rem .65rem; font-size: .76rem; }
+.btn:disabled { opacity: .3; cursor: not-allowed; transform: none !important; filter: none !important; }
+
+/* ── Badge ── */
+.badge { display: inline-flex; align-items: center; padding: .22rem .7rem; border-radius: 20px; font-size: .72rem; font-weight: 600; }
+.badge-in      { background: rgba(107,143,114,.12); color: var(--sage);  border: 1px solid rgba(107,143,114,.25); }
+.badge-out     { background: rgba(143,95,95,.12);   color: var(--rose);  border: 1px solid rgba(143,95,95,.25); }
+.badge-off     { background: rgba(122,110,158,.12); color: var(--mauve); border: 1px solid rgba(122,110,158,.25); }
+.badge-holiday { background: rgba(158,128,64,.12);  color: var(--amber); border: 1px solid rgba(158,128,64,.25); }
+
+/* ── Punch buttons ── */
+.punch-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .85rem; margin-bottom: 1rem; }
+.pbtn {
+  padding: 1rem;
+  border-radius: 10px;
+  border: none;
+  font-family: 'Noto Sans TC', sans-serif;
+  font-size: .95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter .18s, transform .18s;
+  display: flex; align-items: center; justify-content: center;
+  gap: .45rem;
+}
+.pbtn-in  { background: linear-gradient(135deg, #2e4e38, #4e7a5a); color: #fff; }
+.pbtn-out { background: linear-gradient(135deg, #4e2424, #7a3e3e); color: #fff; }
+.pbtn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.pbtn:disabled { opacity: .3; cursor: not-allowed; transform: none !important; filter: none !important; }
+
+/* ── Today shift box ── */
+.today-shift-box {
+  background: var(--s2);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  padding: .75rem .9rem;
+  margin-bottom: 1rem;
+  display: none;
+  align-items: center;
+  gap: .8rem;
+}
+.tsb-name { font-weight: 700; font-size: .9rem; margin-bottom: .12rem; }
+.tsb-time { font-family: 'JetBrains Mono', monospace; font-size: .78rem; color: var(--muted2); }
+
+/* ── Late banner ── */
+.late-banner {
+  background: rgba(158,128,64,.07);
+  border: 1px solid rgba(158,128,64,.2);
+  border-radius: 8px;
+  padding: .65rem .9rem;
+  margin-bottom: .9rem;
+  display: none;
+  align-items: center;
+  gap: .6rem;
+  font-size: .83rem;
+  color: var(--amber);
+}
+
+/* ── Geo bar ── */
+#geoBar {
+  display: none;
+  border-radius: 8px;
+  padding: .65rem .9rem;
+  margin-bottom: .9rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  border: 1px solid var(--border2);
+  background: var(--s2);
+}
+
+/* ── Schedule Grid ── */
+.sg-table { border-collapse: separate; border-spacing: 2px; }
+.sg-th-name {
+  position: sticky; left: 0; z-index: 3;
+  background: var(--s1); min-width: 80px; max-width: 80px;
+  font-size: .75rem; color: var(--muted2); text-align: left;
+  padding: .3rem .5rem; font-weight: 600;
+  border-radius: 5px;
+}
+.sg-th-day {
+  min-width: 38px; max-width: 38px; text-align: center;
+  font-size: .7rem; color: var(--muted2); font-weight: 600;
+  padding: .25rem .15rem; background: var(--s2); border-radius: 5px;
+}
+.sg-th-day.today-col { background: rgba(42,56,151,.15); color: var(--blueD); }
+.sg-th-day.sun-col   { color: var(--rose); }
+.sg-th-day.sat-col   { color: var(--blueD); }
+.sg-td-name {
+  position: sticky; left: 0; z-index: 2;
+  background: var(--s1); min-width: 80px; max-width: 80px;
+  font-size: .78rem; font-weight: 600; padding: .3rem .5rem;
+  border-radius: 5px; border: 1px solid var(--border);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sg-td-name .sg-type { font-size: .62rem; font-weight: 400; color: var(--muted2); margin-left: .2rem; }
+.sg-cell {
+  min-width: 38px; max-width: 38px; height: 34px;
+  text-align: center; vertical-align: middle;
+  font-size: .72rem; font-weight: 700;
+  border-radius: 5px; cursor: pointer;
+  transition: filter .13s;
+  border: 1px solid transparent;
+  background: var(--s2);
+  user-select: none;
+}
+.sg-cell:hover { filter: brightness(1.2); border-color: var(--border2); }
+.sg-cell.sg-today { border-color: var(--blue) !important; }
+.sg-cell.sg-holiday { background: rgba(158,128,64,.15); color: var(--amber); }
+.sg-cell.sg-off     { background: rgba(122,110,158,.1);  color: var(--mauve); }
+.sg-cell.sg-empty   { color: var(--muted); background: var(--s2); }
+.sg-cell.sg-weekend { background: var(--bg); }
+.drag-panel { background: var(--s1); border: 1px solid var(--border); border-radius: var(--r); padding: .85rem; margin-bottom: 1rem; }
+.drag-panel-title { font-size: .72rem; color: var(--muted2); text-transform: uppercase; letter-spacing: .06em; margin-bottom: .55rem; font-weight: 600; }
+.drag-shifts-row { display: flex; gap: .45rem; flex-wrap: wrap; }
+.drag-shift {
+  padding: .3rem .8rem;
+  border-radius: 5px;
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: grab;
+  transition: filter .15s;
+  user-select: none;
+  display: flex; align-items: center; gap: .35rem;
+}
+.drag-shift:hover { filter: brightness(1.15); }
+.drag-shift:active { cursor: grabbing; }
+.drag-off { background: rgba(122,110,144,.12); color: var(--mauve); border: 1px solid rgba(122,110,144,.25); }
+.drag-holiday { background: rgba(158,128,64,.12); color: var(--amber); border: 1px solid rgba(158,128,64,.25); }
+
+.sched-topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: .9rem; gap: .7rem; flex-wrap: wrap; }
+.sched-emp-sel { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.sched-emp-chip {
+  padding: .28rem .75rem;
+  border-radius: 5px;
+  border: 1px solid var(--border2);
+  background: var(--s2);
+  color: var(--muted2);
+  font-size: .78rem;
+  cursor: pointer;
+  transition: all .15s;
+  font-family: 'Noto Sans TC', sans-serif;
+}
+.sched-emp-chip.active { border-color: var(--blue); color: var(--blueD); background: rgba(42,56,151,.08); }
+
+/* ── Calendar ── */
+.cal-wrap { overflow-x: visible; }
+.cal-table { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; }
+.cal-table th { padding: .38rem .2rem; font-size: .7rem; color: var(--muted2); text-align: center; font-weight: 600; background: var(--s2); border-radius: 5px; }
+.cal-table th.sat { color: var(--blueD); }
+.cal-table th.sun { color: var(--rose); }
+.cal-cell {
+  background: var(--s2);
+  border-radius: 5px;
+  padding: .25rem .2rem;
+  text-align: center;
+  vertical-align: top;
+  height: 70px;
+  cursor: pointer;
+  transition: background .13s;
+  border: 1px solid transparent;
+  overflow: hidden;
+}
+.cal-cell:hover { background: var(--s3); border-color: var(--border2); }
+.cal-cell.today { border-color: var(--blue) !important; }
+.cal-cell.other-m { opacity: .22; }
+.cal-cell.holiday { background: rgba(158,128,64,.06); border-color: rgba(158,128,64,.18); }
+.cal-cell.dayoff  { background: rgba(122,110,144,.05); }
+.cal-day { font-size: .7rem; color: var(--muted); margin-bottom: .15rem; font-family: 'JetBrains Mono', monospace; }
+.cal-day.sun-num { color: var(--rose); }
+.cal-day.sat-num { color: var(--blueD); }
+.cal-shift-list { display: flex; flex-direction: column; gap: 2px; }
+.cal-shift-tag { font-size: .66rem; font-weight: 700; padding: .08rem .25rem; border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-off-tag { font-size: .65rem; color: var(--muted); font-style: italic; }
+.cal-holiday-tag { font-size: .63rem; color: var(--amber); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: block; }
+
+/* ── Records ── */
+.filter-row { display: flex; gap: .38rem; flex-wrap: wrap; align-items: center; margin-bottom: .8rem; }
+.ftab {
+  padding: .26rem .72rem;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted2);
+  font-size: .76rem;
+  font-family: 'Noto Sans TC', sans-serif;
+  cursor: pointer;
+  transition: all .15s;
+}
+.ftab.active { background: var(--blue); color: #1a1612; border-color: var(--blue); font-weight: 700; }
+.rec-list { max-height: 380px; overflow-y: auto; }
+.rec-list::-webkit-scrollbar { width: 3px; }
+.rec-list::-webkit-scrollbar-thumb { background: var(--border2); }
+.rec-row {
+  display: grid;
+  grid-template-columns: 8px 1fr auto auto auto;
+  align-items: center;
+  gap: .85rem;
+  padding: .78rem 1rem;
+  border-bottom: 1px solid var(--border);
+  transition: background .12s;
+}
+.rec-row:last-child { border-bottom: none; }
+.rec-row:hover { background: var(--s2); }
+.rec-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.dot-in  { background: var(--sage); }
+.dot-out { background: var(--rose); }
+.rec-name { font-weight: 500; font-size: .86rem; }
+.rec-sub  { font-size: .71rem; color: var(--muted2); margin-top: .1rem; }
+.rec-time { font-family: 'JetBrains Mono', monospace; font-size: .8rem; color: var(--blueD); text-align: right; }
+.rec-date { font-size: .68rem; color: var(--muted); text-align: right; }
+.rec-del  { background: none; border: none; color: var(--muted); cursor: pointer; font-size: .82rem; padding: .12rem .28rem; border-radius: 4px; transition: color .13s; }
+.rec-del:hover { color: var(--rose); }
+.rec-edit { background: none; border: none; color: var(--muted); cursor: pointer; font-size: .82rem; padding: .12rem .28rem; border-radius: 4px; transition: color .13s; }
+.rec-edit:hover { color: var(--blueD); }
+
+/* ── Custom Tooltip ── */
+[data-tip] { position: relative; }
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--s3);
+  color: var(--text);
+  font-size: .72rem;
+  font-family: 'Noto Sans TC', sans-serif;
+  white-space: nowrap;
+  padding: .3rem .65rem;
+  border-radius: 5px;
+  border: 1px solid var(--border2);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .15s;
+  z-index: 200;
+  box-shadow: 0 3px 10px rgba(0,0,0,.4);
+}
+[data-tip]:hover::after { opacity: 1; }
+/* nav 按鈕不用 ::after，改用 JS tooltip（因為 overflow:auto 會裁掉） */
+.nav-btn[data-tip]::after { display: none; }
+#js-tooltip {
+  position: fixed;
+  background: var(--s3);
+  color: var(--text);
+  font-size: .75rem;
+  font-family: 'Noto Sans TC', sans-serif;
+  white-space: nowrap;
+  padding: .32rem .7rem;
+  border-radius: 6px;
+  border: 1px solid var(--border2);
+  pointer-events: none;
+  z-index: 9999;
+  box-shadow: 0 3px 12px rgba(0,0,0,.45);
+  display: none;
+}
+
+/* Nav tooltip 顯示在右側 */
+.nav-btn[data-tip]::after {
+  left: calc(100% + 10px);
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.tag-late { display:inline-flex;align-items:center;padding:.1rem .5rem;border-radius:4px;font-size:.68rem;font-weight:600;background:rgba(158,128,64,.12);color:var(--amber);border:1px solid rgba(158,128,64,.2); }
+.tag-ot   { display:inline-flex;align-items:center;padding:.1rem .5rem;border-radius:4px;font-size:.68rem;font-weight:600;background:rgba(107,143,114,.12);color:var(--sage);border:1px solid rgba(107,143,114,.2); }
+.empty { padding: 2.2rem; text-align: center; color: var(--muted); font-size: .83rem; }
+#recSummary { font-size: .76rem; color: var(--muted2); margin-bottom: .55rem; padding: 0 .15rem; }
+
+/* ── Shift list ── */
+.shift-list { display: flex; flex-direction: column; gap: .45rem; }
+.shift-row { display: flex; align-items: center; justify-content: space-between; padding: .65rem .9rem; background: var(--s2); border-radius: 7px; border: 1px solid var(--border); }
+.shift-color-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.shift-name-lbl { font-weight: 600; font-size: .85rem; }
+.shift-time-lbl { font-size: .72rem; color: var(--muted2); font-family: 'JetBrains Mono', monospace; margin-top: .1rem; }
+.shift-grace-lbl { font-size: .68rem; color: var(--muted); margin-top: .06rem; }
+
+/* ── Employee list ── */
+.emp-list { display: flex; flex-direction: column; gap: .4rem; }
+.emp-row2 { display: flex; align-items: center; justify-content: space-between; padding: .6rem .85rem; background: var(--s2); border-radius: 7px; border: 1px solid var(--border); }
+.emp-avatar { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: 700; flex-shrink: 0; }
+
+/* ── Modal ── */
+.modal-bg {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.45);
+  backdrop-filter: blur(3px);
+  z-index: 500;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.modal-bg.open {
+  display: flex;
+  pointer-events: auto;
+}
+.modal {
+  background: var(--s1);
+  border: 1px solid var(--border2);
+  border-radius: 13px;
+  padding: 1.6rem;
+  width: 380px;
+  max-width: 92vw;
+  max-height: 92vh;
+  overflow-y: auto;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+}
+.modal h2 { font-size: 1.05rem; font-weight: 800; margin-bottom: 1.1rem; }
+.modal h2 span { color: var(--blueD); }
+.modal-footer { display: flex; gap: .55rem; margin-top: 1.1rem; flex-shrink: 0; }
+
+/* ── Toast ── */
+.toast {
+  position: fixed;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%) translateY(-90px);
+  background: var(--s1);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  padding: .65rem 1.2rem;
+  font-size: .83rem;
+  font-weight: 500;
+  z-index: 999;
+  transition: transform .3s cubic-bezier(.34,1.56,.64,1);
+  box-shadow: 0 4px 20px rgba(0,0,0,.5);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.toast.show { transform: translateX(-50%) translateY(0); }
+.toast.ts { border-color: var(--sage);  color: var(--sage); }
+.toast.te { border-color: var(--rose);  color: var(--rose); }
+.toast.ti { border-color: var(--blueD); color: var(--blueD); }
+.toast.tw { border-color: var(--amber); color: var(--amber); }
+
+/* ── Toggle switch ── */
+.toggle-wrap { position:relative; display:inline-block; width:40px; height:22px; cursor:pointer; }
+.toggle-wrap input { opacity:0; width:0; height:0; position:absolute; }
+.toggle-track { position:absolute; inset:0; background:var(--border2); border-radius:11px; transition:.2s; }
+.toggle-wrap input:checked ~ .toggle-track { background: var(--blue); }
+.toggle-thumb { position:absolute; top:2px; left:2px; width:18px; height:18px; background:#fff; border-radius:50%; transition:.2s; pointer-events:none; }
+.toggle-wrap input:checked ~ .toggle-thumb { left:20px; }
+
+/* ── Responsive ── */
+@media(max-width:720px){
+  .sidebar { width: 50px; }
+  .sidebar .logo-name, .sidebar .nav-btn span:not(.ni), #adminChip span:last-child { display:none; }
+  .nav-btn { justify-content:center; padding:.55rem; }
+  .sidebar-logo { justify-content:center; padding:.85rem .4rem; }
+  .stats4 { grid-template-columns:1fr 1fr; }
+  .fg2,.fg3 { grid-template-columns:1fr; }
+  .punch-pair { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+<!-- JS Tooltip for nav -->
+<div id="js-tooltip"></div>
+
+<!-- 登入畫面 -->
+<div class="modal-bg" id="loginScreen">
+  <div class="modal" style="width:400px;">
+    <div style="text-align:center;margin-bottom:1.4rem;">
+      <div style="width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,#2a3897,#eabd18);display:flex;align-items:center;justify-content:center;font-size:1.4rem;margin:0 auto .7rem;">⏱</div>
+      <div style="font-size:1.1rem;font-weight:800;letter-spacing:-.02em;">Well <span style="color:var(--blueD);">Fit</span></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin-bottom:1.1rem;">
+      <button id="tabEmp"   onclick="switchLoginTab('emp')"   style="padding:.55rem;border-radius:7px;border:2px solid var(--blue);background:rgba(42,56,151,.1);color:var(--blueD);font-family:'Noto Sans TC',sans-serif;font-size:.84rem;font-weight:700;cursor:pointer;">👤 員工登入</button>
+      <button id="tabAdmin" onclick="switchLoginTab('admin')" style="padding:.55rem;border-radius:7px;border:2px solid var(--border2);background:transparent;color:var(--muted2);font-family:'Noto Sans TC',sans-serif;font-size:.84rem;font-weight:600;cursor:pointer;">👑 管理員</button>
+    </div>
+    <div id="empLoginForm">
+      <div class="fgrp" style="margin-bottom:.75rem;">
+        <label>選擇帳號</label>
+        <select id="loginEmpSel" onchange="checkFirstLogin()"></select>
+      </div>
+      <div id="empPwdBlock" class="fgrp" style="margin-bottom:.9rem;">
+        <label>密碼</label>
+        <input type="password" id="loginEmpPwd" placeholder="輸入密碼" onkeydown="if(event.key==='Enter')doEmpLogin()">
+      </div>
+      <div id="firstLoginNote" style="display:none;background:rgba(154,120,64,.08);border:1px solid rgba(154,120,64,.2);border-radius:6px;padding:.6rem .85rem;font-size:.8rem;color:var(--amber);margin-bottom:.8rem;">
+        👋 首次登入，點下方按鈕設定您的密碼
+      </div>
+      <button class="btn btn-gold" style="width:100%;" onclick="doEmpLogin()" id="empLoginBtn">登入</button>
+    </div>
+    <div id="adminLoginForm" style="display:none;">
+      <div class="fgrp" style="margin-bottom:.9rem;">
+        <label>管理員密碼</label>
+        <input type="password" id="loginAdminPwd" placeholder="輸入管理員密碼" onkeydown="if(event.key==='Enter')doAdminLogin()">
+      </div>
+      <button class="btn btn-gold" style="width:100%;margin-bottom:.55rem;" onclick="doAdminLogin()">登入</button>
+    </div>
+  </div>
+</div>
+
+<!-- 首次設定密碼 -->
+<div class="modal-bg" id="firstPwdModal">
+  <div class="modal" style="width:340px;">
+    <h2>🔑 設定<span>密碼</span></h2>
+    <p style="font-size:.8rem;color:var(--muted2);margin-bottom:1rem;" id="firstPwdName"></p>
+    <div class="fgrp" style="margin-bottom:.75rem;"><label>新密碼（至少 4 位）</label><input type="password" id="firstPwd1" placeholder="輸入新密碼"></div>
+    <div class="fgrp" style="margin-bottom:1.1rem;"><label>確認密碼</label><input type="password" id="firstPwd2" placeholder="再次輸入" onkeydown="if(event.key==='Enter')confirmFirstPwd()"></div>
+    <button class="btn btn-gold" style="width:100%;" onclick="confirmFirstPwd()">確認並登入</button>
+  </div>
+</div>
+
+<!-- 編輯打卡備註（管理員用：加班/遲到原因） -->
+<div class="modal-bg" id="recEditModal">
+  <div class="modal" style="width:400px;">
+    <h2>✏️ 編輯<span>紀錄</span></h2>
+    <input type="hidden" id="recEditId">
+    <div class="fgrid" style="margin-bottom:.75rem;">
+      <div class="fgrp">
+        <label>打卡備註</label>
+        <input type="text" id="recEditNote" placeholder="備註說明">
+      </div>
+    </div>
+    <div id="recEditOvertimeBlock">
+      <div style="font-size:.75rem;font-weight:600;color:var(--muted2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.5rem;">加班資訊</div>
+      <div class="fgrid fg2" style="margin-bottom:.75rem;">
+        <div class="fgrp"><label>加班時數</label><input type="number" id="recEditOtHours" step="0.5" min="0" placeholder="0"></div>
+        <div class="fgrp"><label>加班原因</label><input type="text" id="recEditOtReason" placeholder="例：專案趕工"></div>
+      </div>
+    </div>
+    <div id="recEditLateBlock">
+      <div style="font-size:.75rem;font-weight:600;color:var(--muted2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.5rem;">遲到資訊</div>
+      <div class="fgrid fg2" style="margin-bottom:.75rem;">
+        <div class="fgrp"><label>遲到分鐘</label><input type="number" id="recEditLateMin" min="0" placeholder="0"></div>
+        <div class="fgrp"><label>遲到原因</label><input type="text" id="recEditLateReason" placeholder="例：塞車"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-gold" style="flex:1;" onclick="saveRecEdit()">💾 儲存</button>
+      <button class="btn btn-ghost" onclick="closeModal('recEditModal')">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 管理員手動登錄加班 -->
+<div class="modal-bg" id="overtimeModal">
+  <div class="modal" style="width:400px;">
+    <h2>⏰ 登錄<span>加班</span></h2>
+    <div class="fgrid fg2" style="margin-bottom:.75rem;">
+      <div class="fgrp"><label>員工</label><select id="otEmpSel"></select></div>
+      <div class="fgrp"><label>日期</label><input type="date" id="otDate"></div>
+    </div>
+    <div class="fgrid fg2" style="margin-bottom:.75rem;">
+      <div class="fgrp"><label>加班時數</label><input type="number" id="otHours" step="0.5" min="0.5" value="1"></div>
+      <div class="fgrp"><label>加班原因</label><input type="text" id="otReason" placeholder="例：月底結帳"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-gold" style="flex:1;" onclick="saveOvertime()">💾 儲存</button>
+      <button class="btn btn-ghost" onclick="closeModal('overtimeModal')">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 補登打卡 -->
+<div class="modal-bg" id="manualPunchModal">
+  <div class="modal" style="width:400px;">
+    <h2>🕐 補登<span>打卡</span></h2>
+    <div class="fgrid fg2" style="margin-bottom:.75rem;">
+      <div class="fgrp"><label>員工</label><select id="mpEmpSel"></select></div>
+      <div class="fgrp"><label>日期</label><input type="date" id="mpDate"></div>
+    </div>
+    <div class="fgrid fg2" style="margin-bottom:.75rem;">
+      <div class="fgrp">
+        <label>類型</label>
+        <select id="mpType">
+          <option value="in">🟢 上班打卡</option>
+          <option value="out">🔴 下班打卡</option>
+        </select>
+      </div>
+      <div class="fgrp"><label>時間</label><input type="text" id="mpTime" placeholder="HH:MM" maxlength="5" oninput="fmtTime(this)"></div>
+    </div>
+    <div class="fgrp" style="margin-bottom:.75rem;">
+      <label>備註（選填）</label>
+      <input type="text" id="mpNote" placeholder="例：忘記打卡">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-gold" style="flex:1;" onclick="saveManualPunch()">💾 儲存</button>
+      <button class="btn btn-ghost" onclick="closeModal('manualPunchModal')">取消</button>
+    </div>
+  </div>
+</div>
+<div class="modal-bg" id="assignModal">
+  <div class="modal">
+    <h2>📅 <span id="assignDateTitle"></span></h2>
+    <div id="assignShiftOpts" style="display:flex;flex-direction:column;gap:.38rem;margin-bottom:.5rem;"></div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('assignModal')">取消</button></div>
+  </div>
+</div>
+
+<!-- 編輯班別 -->
+<div class="modal-bg" id="editShiftModal">
+  <div class="modal" style="width:360px;">
+    <h2>✏️ 編輯<span>班別</span></h2>
+    <input type="hidden" id="editShiftIdx">
+    <div class="fgrid" style="margin-bottom:.75rem;">
+      <div class="fgrp"><label>班別名稱</label><input type="text" id="editShiftName"></div>
+    </div>
+    <div class="fgrid fg2" style="margin-bottom:.75rem;">
+      <div class="fgrp"><label>上班時間</label><input type="text" placeholder="HH:MM" maxlength="5" pattern="[0-2][0-9]:[0-5][0-9]" id="editShiftStart" step="60" style="font-variant-numeric:tabular-nums;" oninput="fmtTime(this)"></div>
+      <div class="fgrp"><label>下班時間</label><input type="text" placeholder="HH:MM" maxlength="5" pattern="[0-2][0-9]:[0-5][0-9]" id="editShiftEnd" step="60" style="font-variant-numeric:tabular-nums;" oninput="fmtTime(this)"></div>
+    </div>
+    <div class="fgrid fg2" style="margin-bottom:1rem;">
+      <div class="fgrp">
+        <label>顏色</label>
+        <select id="editShiftColor">
+          <option value="#b89860">🟤 金棕</option>
+          <option value="#6b8f72">🟢 鼠尾草綠</option>
+          <option value="#5f7fa8">🔵 霧藍</option>
+          <option value="#8f5f5f">🔴 玫瑰紅</option>
+          <option value="#7a6e90">🟣 紫灰</option>
+          <option value="#9e8040">🟡 琥珀</option>
+          <option value="#5f8f8a">🩵 湖水綠</option>
+          <option value="#8f6b40">🟠 赭橙</option>
+          <option value="#6b7a8f">🩶 藍灰</option>
+          <option value="#8f5f7a">🩷 玫瑰紫</option>
+        </select>
+      </div>
+      <div class="fgrp"><label>遲到寬限（分鐘）</label><input type="number" id="editShiftGrace" min="0" max="60"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-gold" style="flex:1;" onclick="saveEditShift()">💾 儲存</button>
+      <button class="btn btn-ghost" onclick="closeModal('editShiftModal')">取消</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ── APP ── -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">⏱</div>
+    <div class="logo-name">Well Fit<em>打卡</em></div>
+  </div>
+  <nav class="nav">
+    <button class="nav-btn emp-nav active" data-tip="打卡" onclick="go('punch',this)"><span class="ni">🕐</span><span>打卡</span></button>
+    <button class="nav-btn emp-nav"        data-tip="我的班表" onclick="go('mySchedule',this)"><span class="ni">📅</span><span>我的班表</span></button>
+    <button class="nav-btn emp-nav"        data-tip="打卡紀錄" onclick="go('records',this)"><span class="ni">📋</span><span>紀錄</span></button>
+    <button class="nav-btn admin-nav"      data-tip="月曆排班" onclick="go('schedule',this)"><span class="ni">📅</span><span>排班</span></button>
+    <button class="nav-btn admin-nav"      data-tip="打卡紀錄總覽" onclick="go('records',this)"><span class="ni">📋</span><span>紀錄總覽</span></button>
+    <button class="nav-btn admin-nav"      data-tip="班別設定" onclick="go('shifts',this)"><span class="ni">🏷️</span><span>班別</span></button>
+    <button class="nav-btn admin-nav"      data-tip="員工管理" onclick="go('employees',this)"><span class="ni">👥</span><span>員工</span></button>
+    <button class="nav-btn admin-nav"      data-tip="系統設定" onclick="go('settings',this)"><span class="ni">⚙️</span><span>設定</span></button>
+  </nav>
+  <div class="sidebar-foot">
+    <div id="adminChip">👑 <span>管理員</span></div>
+    <div id="userChip"></div>
+    <button class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;" onclick="doLogout()" data-tip="登出系統">登出</button>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-title" id="topTitle">打卡<span>系統</span></div>
+    <div class="topbar-right">
+      <div class="live-clock" id="liveClock"></div>
+      <div id="topUserBadge"></div>
+      <button class="btn btn-ghost btn-sm" onclick="exportExcel()" data-tip="匯出打卡紀錄 Excel">📊 匯出</button>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- 打卡 -->
+    <div class="page active" id="page-punch">
+      <div class="pg-title">今日<span>打卡</span></div>
+      <div class="late-banner" id="lateBanner">⚠️ <span id="lateMsg"></span></div>
+      <div id="geoBar">
+        <div style="display:flex;align-items:center;gap:.65rem;">
+          <span id="geoIcon" style="font-size:1.1rem;">📍</span>
+          <div>
+            <div id="geoStatusText" style="font-size:.83rem;font-weight:600;"></div>
+            <div id="geoDistText" style="font-size:.7rem;color:var(--muted2);margin-top:.1rem;"></div>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="refreshGeo()" data-tip="重新取得目前位置">🔄 重新定位</button>
+      </div>
+      <div class="today-shift-box" id="todayShiftBox">
+        <span id="tsbIcon" style="font-size:1.2rem;">📋</span>
+        <div><div class="tsb-name" id="tsbName"></div><div class="tsb-time" id="tsbTime"></div></div>
+      </div>
+      <div class="stats4">
+        <div class="scard"><div class="sval" id="sTodayAll">0</div><div class="slbl">今日打卡</div></div>
+        <div class="scard"><div class="sval" id="sTodayIn">0</div><div class="slbl">上班人數</div></div>
+        <div class="scard"><div class="sval" id="sMyHours">0h</div><div class="slbl">本人工時</div></div>
+        <div class="scard"><div class="sval" id="sMonthDays">0</div><div class="slbl">本月出勤</div></div>
+      </div>
+      <div class="card">
+        <div class="card-bd">
+          <div class="fgrid fg2" style="margin-bottom:.85rem;">
+            <div class="fgrp">
+              <label>員工</label>
+              <div id="punchEmpDisplay" style="background:var(--s2);border:1px solid var(--border);border-radius:7px;padding:.5rem .8rem;font-size:.86rem;font-weight:600;"></div>
+              <select id="empSel" onchange="onEmpChange()" style="display:none;"></select>
+            </div>
+            <div class="fgrp"><label>備註（選填）</label><input type="text" id="punchNote" placeholder="外出、居家辦公…"></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:.65rem;margin-bottom:.85rem;">
+            <span style="font-size:.8rem;color:var(--muted2);">狀態：</span>
+            <span class="badge badge-out" id="statusBadge">未上班</span>
+            <span style="font-size:.74rem;color:var(--muted2);" id="lastInfo"></span>
+          </div>
+          <div class="punch-pair">
+            <button class="pbtn pbtn-in"  id="btnIn"  onclick="doPunch('in')">▶ 上班打卡</button>
+            <button class="pbtn pbtn-out" id="btnOut" onclick="doPunch('out')" disabled>■ 下班打卡</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd"><span class="card-hd-title">今日紀錄</span></div>
+        <div class="rec-list" id="todayRecList"></div>
+      </div>
+    </div>
+
+    <!-- 我的班表 -->
+    <div class="page emp-only-pg" id="page-mySchedule" data-emp-only="1">
+      <div class="pg-title">我的<span>班表</span></div>
+      <div class="sched-topbar" style="margin-bottom:.9rem;">
+        <div style="display:flex;align-items:center;gap:.45rem;">
+          <button class="btn btn-ghost btn-sm" onclick="myCalPrev()" data-tip="上個月">◀</button>
+          <span style="font-size:.9rem;font-weight:700;" id="myCalTitle"></span>
+          <button class="btn btn-ghost btn-sm" onclick="myCalNext()" data-tip="下個月">▶</button>
+        </div>
+        <div id="myCalLegend" style="display:flex;gap:.6rem;flex-wrap:wrap;font-size:.75rem;color:var(--muted2);align-items:center;"></div>
+      </div>
+      <div class="card">
+        <div class="card-bd" style="padding:.5rem;">
+          <div class="cal-wrap"><table class="cal-table" id="myCalTable"></table></div>
+        </div>
+      </div>
+      <!-- 當月統計 -->
+      <div class="stats4" id="myCalStats" style="margin-top:1rem;"></div>
+    </div>
+
+    <!-- 排班 -->
+    <div class="page admin-pg" id="page-schedule" data-admin-only="1">
+      <div class="pg-title">月曆<span>排班</span></div>
+      <div class="drag-panel" id="dragPanel">
+        <div class="drag-panel-title">點擊格子選擇班別 · 或拖曳班別到格子</div>
+        <div class="drag-shifts-row" id="dragShiftsRow"></div>
+      </div>
+      <div class="sched-topbar">
+        <div style="display:flex;align-items:center;gap:.45rem;">
+          <button class="btn btn-ghost btn-sm" onclick="calPrev()" data-tip="上個月">◀</button>
+          <span style="font-size:.9rem;font-weight:700;" id="calTitle"></span>
+          <button class="btn btn-ghost btn-sm" onclick="calNext()" data-tip="下個月">▶</button>
+        </div>
+        <div style="display:flex;gap:.5rem;align-items:center;">
+          <button class="btn btn-ghost btn-sm" onclick="exportScheduleExcel()" data-tip="匯出本月排班表">📊 匯出排班</button>
+        </div>
+      </div>
+      <div class="card">
+        <div style="overflow-x:auto;">
+          <table id="schedGrid" style="border-collapse:separate;border-spacing:2px;min-width:max-content;width:100%;"></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 紀錄 -->
+    <div class="page" id="page-records">
+      <div class="pg-title">打卡<span>紀錄</span></div>
+      <div class="admin-only-el" style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem;">
+        <select id="filterEmpRec" style="width:128px;" onchange="renderRecords()"><option value="">全部員工</option></select>
+        <input type="date" id="filterDateFrom" style="width:140px;" onchange="onDateFilterChange()">
+        <span style="color:var(--muted2);font-size:.82rem;">—</span>
+        <input type="date" id="filterDateTo" style="width:140px;" onchange="onDateFilterChange()">
+        <button class="btn btn-ghost btn-sm" onclick="clearDateFilter()" data-tip="清除日期篩選">✕ 清除</button>
+        <button class="btn btn-sage btn-sm" onclick="openOvertimeModal()" data-tip="手動為員工登錄加班時數">⏰ 登錄加班</button>
+        <button class="btn btn-ghost btn-sm" onclick="openManualPunchModal()" data-tip="補登員工打卡紀錄">🕐 補登打卡</button>
+        <button class="btn btn-gold btn-sm" onclick="exportExcel()">📊 匯出</button>
+        <button class="btn btn-gold btn-sm" onclick="exportSalaryReport()">💰 薪資報表</button>
+        <input type="month" id="exportMonth" style="width:138px;">
+      </div>
+      <div class="filter-row">
+        <button class="ftab active" onclick="setFilter('all',this)">全部</button>
+        <button class="ftab" onclick="setFilter('today',this)">今日</button>
+        <button class="ftab" onclick="setFilter('thisweek',this)">本週</button>
+        <button class="ftab" onclick="setFilter('thismonth',this)">本月</button>
+        <button class="ftab" onclick="setFilter('in',this)">上班</button>
+        <button class="ftab" onclick="setFilter('out',this)">下班</button>
+        <button class="ftab" onclick="setFilter('late',this)">遲到</button>
+        <button class="ftab" onclick="setFilter('ot',this)">加班</button>
+      </div>
+      <div id="recSummary"></div>
+      <div class="card"><div class="rec-list" id="allRecList"></div></div>
+    </div>
+
+    <!-- 班別 -->
+    <div class="page admin-pg" id="page-shifts" data-admin-only="1">
+      <div class="pg-title">班別<span>設定</span></div>
+      <div class="card" style="margin-bottom:1rem;">
+        <div class="card-hd"><span class="card-hd-title">新增班別</span></div>
+        <div class="card-bd">
+          <div class="fgrid fg3">
+            <div class="fgrp"><label>班別名稱</label><input type="text" id="shiftName" placeholder="例：早班"></div>
+            <div class="fgrp"><label>上班時間</label><input type="text" placeholder="HH:MM" maxlength="5" pattern="[0-2][0-9]:[0-5][0-9]" id="shiftStart" value="08:00" step="60" style="font-variant-numeric:tabular-nums;" oninput="fmtTime(this)"></div>
+            <div class="fgrp"><label>下班時間</label><input type="text" placeholder="HH:MM" maxlength="5" pattern="[0-2][0-9]:[0-5][0-9]" id="shiftEnd" value="17:00" step="60" style="font-variant-numeric:tabular-nums;" oninput="fmtTime(this)"></div>
+          </div>
+          <div class="fgrid fg2">
+            <div class="fgrp">
+              <label>顏色</label>
+              <select id="shiftColor" style="font-size:.86rem;">
+                <option value="#b89860">🟤 金棕</option>
+                <option value="#6b8f72">🟢 鼠尾草綠</option>
+                <option value="#5f7fa8">🔵 霧藍</option>
+                <option value="#8f5f5f">🔴 玫瑰紅</option>
+                <option value="#7a6e90">🟣 紫灰</option>
+                <option value="#9e8040">🟡 琥珀</option>
+                <option value="#5f8f8a">🩵 湖水綠</option>
+                <option value="#8f6b40">🟠 赭橙</option>
+                <option value="#6b7a8f">🩶 藍灰</option>
+                <option value="#8f5f7a">🩷 玫瑰紫</option>
+              </select>
+            </div>
+            <div class="fgrp"><label>遲到寬限（分鐘）</label><input type="number" id="shiftGrace" value="15" min="0" max="60"></div>
+          </div>
+          <button class="btn btn-gold" onclick="addShift()">＋ 新增班別</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd"><span class="card-hd-title">現有班別</span></div>
+        <div class="card-bd" style="padding:.4rem .6rem;"><div class="shift-list" id="shiftList"></div></div>
+      </div>
+    </div>
+
+    <!-- 員工 -->
+    <div class="page admin-pg" id="page-employees" data-admin-only="1">
+      <div class="pg-title">員工<span>管理</span></div>
+      <div class="card" style="margin-bottom:1rem;">
+        <div class="card-hd"><span class="card-hd-title">新增員工帳號</span></div>
+        <div class="card-bd">
+          <div class="fgrid fg3">
+            <div class="fgrp"><label>姓名</label><input type="text" id="newEmpName" placeholder="員工姓名"></div>
+            <div class="fgrp">
+              <label>部門</label>
+              <select id="newEmpDept">
+                <option value="業務部">業務部</option>
+                <option value="營運部">營運部</option>
+                <option value="財務部">財務部</option>
+                <option value="人資部">人資部</option>
+                <option value="客服部">客服部</option>
+              </select>
+            </div>
+            <div class="fgrp">
+              <label>類型</label>
+              <select id="newEmpType">
+                <option value="ft">全職 FT</option>
+                <option value="pt">兼職 PT</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:.75rem;">
+            <label class="toggle-wrap" style="width:34px;height:20px;">
+              <input type="checkbox" id="newEmpFlexible">
+              <span class="toggle-track" style="border-radius:10px;"></span>
+              <span class="toggle-thumb" style="width:14px;height:14px;top:3px;left:3px;"></span>
+            </label>
+            <span style="font-size:.82rem;color:var(--text);">彈性打卡</span>
+            <span style="font-size:.75rem;color:var(--muted2);">開啟後不需排班即可自由打卡</span>
+          </div>
+          <div style="font-size:.75rem;color:var(--muted2);margin-bottom:.75rem;padding:.5rem .75rem;background:var(--s2);border-radius:6px;">
+            💡 員工第一次登入時自行設定密碼　·　PT 員工無需排班即可自由打卡
+          </div>
+          <button class="btn btn-gold" onclick="addEmp()">＋ 新增員工</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd"><span class="card-hd-title">員工列表</span></div>
+        <div class="card-bd" style="padding:.35rem .55rem;"><div class="emp-list" id="empListEl"></div></div>
+      </div>
+    </div>
+
+    <!-- 設定 -->
+    <div class="page admin-pg" id="page-settings" data-admin-only="1">
+      <div class="pg-title">系統<span>設定</span></div>
+      <div class="card" style="margin-bottom:1rem;">
+        <div class="card-hd"><span class="card-hd-title">💾 資料備份與還原</span></div>
+        <div class="card-bd">
+          <div style="font-size:.78rem;color:var(--muted2);margin-bottom:.9rem;padding:.5rem .7rem;background:var(--s2);border-radius:6px;">
+            ⚠️ 資料儲存在瀏覽器，換電腦或清除快取會消失。請定期匯出備份。
+          </div>
+          <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:.75rem;">
+            <button class="btn btn-sage" onclick="exportBackup()">📤 匯出備份</button>
+            <label class="btn btn-ghost" style="cursor:pointer;">
+              📥 匯入還原
+              <input type="file" id="restoreFile" accept=".json" style="display:none;" onchange="importBackup(this)">
+            </label>
+          </div>
+          <div id="backupInfo" style="font-size:.75rem;color:var(--muted2);"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:1rem;">
+        <div class="card-hd"><span class="card-hd-title">📍 定位打卡</span></div>
+        <div class="card-bd">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.9rem;">
+            <div>
+              <div style="font-size:.85rem;font-weight:600;">啟用定位驗證</div>
+              <div style="font-size:.72rem;color:var(--muted2);margin-top:.18rem;">開啟後員工需在範圍內才能打卡</div>
+            </div>
+            <label class="toggle-wrap">
+              <input type="checkbox" id="geoEnabled" onchange="toggleGeoFields()">
+              <span class="toggle-track"></span>
+              <span class="toggle-thumb"></span>
+            </label>
+          </div>
+          <div id="geoFields" style="display:none;">
+            <div class="fgrid fg2" style="margin-bottom:.75rem;">
+              <div class="fgrp"><label>公司緯度</label><input type="number" id="geoLat" step="0.000001" placeholder="例：25.033964"></div>
+              <div class="fgrp"><label>公司經度</label><input type="number" id="geoLng" step="0.000001" placeholder="例：121.564468"></div>
+            </div>
+            <div class="fgrid fg2" style="margin-bottom:.75rem;">
+              <div class="fgrp"><label>允許半徑（公尺）</label><input type="number" id="geoRadius" value="200" min="50" max="5000"></div>
+              <div class="fgrp" style="justify-content:flex-end;"><label>　</label><button class="btn btn-ghost" style="width:100%;" onclick="useMyLocation()">📍 使用目前位置</button></div>
+            </div>
+            <div id="geoPreview" style="display:none;font-size:.77rem;color:var(--muted2);padding:.45rem .65rem;background:var(--s2);border-radius:5px;margin-bottom:.75rem;"></div>
+          </div>
+          <button class="btn btn-gold" onclick="saveSettings()">💾 儲存設定</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd"><span class="card-hd-title">管理員密碼</span></div>
+        <div class="card-bd">
+          <div class="fgrp" style="margin-bottom:.85rem;"><label>變更密碼（留空不變更）</label><input type="password" id="newAdminPwd" placeholder="輸入新密碼"></div>
+          <button class="btn btn-gold" onclick="saveSettings()">💾 儲存</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// Modal helpers
+function openModal(id){ document.getElementById(id).classList.add('open'); }
+function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+
+// 時間輸入格式化：自動補冒號，確保 HH:MM 格式
+function fmtTime(el){
+  let v = el.value.replace(/[^0-9]/g,'');
+  if(v.length >= 3) v = v.slice(0,2) + ':' + v.slice(2,4);
+  el.value = v;
+}
+function validTime(t){
+  if(!/^\d{2}:\d{2}$/.test(t)) return false;
+  const [h,m] = t.split(':').map(Number);
+  return h>=0 && h<=23 && m>=0 && m<=59;
+}
+
+// ════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════
+let records   = load('wf_records',   []);
+let employees = load('wf_employees', []);
+let shifts = load('wf_shifts', [
+  {id:'s1',name:'早班', start:'07:00',end:'15:00',color:'#06b6d4',grace:15},
+  {id:'s2',name:'白班', start:'08:00',end:'17:00',color:'#3b82f6',grace:15},
+  {id:'s3',name:'中班', start:'12:00',end:'21:00',color:'#8b5cf6',grace:15},
+  {id:'s4',name:'晚班', start:'17:00',end:'01:00',color:'#f59e0b',grace:15},
+  {id:'s5',name:'大夜', start:'22:00',end:'07:00',color:'#9e4f4f',grace:15},
+]);
+// schedule: { 'empId:YYYY-MM-DD': shiftId | 'off' | 'holiday' }
+let schedule  = load('wf_schedule', {});
+let settings  = load('wf_settings', {adminPwd:'eprsay8g9y'});
+// Auto-repair: if adminPwd is missing or not a string, reset it
+if(typeof settings.adminPwd !== 'string' || !settings.adminPwd) {
+  settings.adminPwd = 'eprsay8g9y';
+  save('wf_settings', settings);
+}
+let currentUser   = load('wf_currentUser', null);
+let empPasswords  = load('wf_empPwd', {});
+let isAdmin   = false;
+let calY, calM;
+let myCalY, myCalM;
+let schedEmpId = null;   // currently selected employee in schedule view
+let dragShiftId = null;  // currently dragged shift
+let recFilter = 'all';
+const WD = ['一','二','三','四','五','六','日'];
+const COLORS = ['#3b82f6','#06b6d4','#10b981','#8b5cf6','#f59e0b','#9e4f4f','#f97316','#ec4899'];
+var PAGE_TITLES = {punch:'今日打卡',mySchedule:'我的班表',schedule:'月曆排班',records:'打卡紀錄',shifts:'班別設定',employees:'員工管理',settings:'系統設定'};
+var _hwCache = {};
+var _hwLoading = {};
+
+// ════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════
+(function(){
+  const now = new Date(); calY=now.getFullYear(); calM=now.getMonth();
+  myCalY=now.getFullYear(); myCalM=now.getMonth();
+  schedEmpId = employees[0]?.id || null;
+  renderEmpSel(); renderEmpChips(); renderAllRecFilterOpts();
+  renderShiftList(); renderEmpList(); renderDragPanel();
+  renderRecords(); renderTodayRecs();
+  updateStats();
+  applyGeoUI();
+  // Pre-fetch Taiwan holiday data for current & adjacent years
+  const nowYear = new Date().getFullYear();
+  fetchTWHolidays(nowYear);
+  fetchTWHolidays(nowYear + 1);
+  fetchTWHolidays(nowYear - 1);
+  setInterval(tick,1000); tick();
+  setInterval(updateStats,30000);
+
+  // 每天自動備份一次(共用單機模式的資料保命機制)
+  setTimeout(autoBackupDaily, 1500);
+
+  // Auth: restore session or show login
+  if(currentUser){
+    closeModal('loginScreen');
+    applyUserUI();
+    initGeo();
+  } else {
+    showLoginScreen();
+  }
+})();
+
+function load(key,def){try{const v=localStorage.getItem(key);return v?JSON.parse(v):def;}catch{return def;}}
+function save(key,val){localStorage.setItem(key,JSON.stringify(val));}
+function pad(n){return String(n).padStart(2,'0');}
+function todayStr(){const n=new Date();return `${n.getFullYear()}-${pad(n.getMonth()+1)}-${pad(n.getDate())}`;}
+function monthStr(){const n=new Date();return `${n.getFullYear()}-${pad(n.getMonth()+1)}`;}
+function uid(){return 's'+Date.now()+Math.random().toString(36).slice(2,6);}
+function empColor(emp){
+  const idx = employees.findIndex(e=>e.id===emp.id);
+  return COLORS[idx%COLORS.length];
+}
+
+// ════════════════════════════════════════
+// CLOCK & TICK
+// ════════════════════════════════════════
+function tick(){
+  const now = new Date();
+  document.getElementById('liveClock').textContent =
+    `${now.getFullYear()}/${pad(now.getMonth()+1)}/${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  checkLate(now);
+}
+
+function checkLate(now){
+  // Only show banner when punch page is active
+  const banner = document.getElementById('lateBanner');
+  const punchPage = document.getElementById('page-punch');
+  if(!punchPage.classList.contains('active')){ banner.style.display='none'; return; }
+
+  const empId = getEmpId();
+  if(!empId){ banner.style.display='none'; return; }
+  const last = getLastPunch(empId);
+  // Already punched in today → no late warning
+  if(last && last.type==='in'){ banner.style.display='none'; return; }
+
+  const today = todayStr();
+  const key = empId+':'+today;
+  const sid = schedule[key];
+
+  // Off or holiday → no warning
+  if(sid==='off'||sid==='holiday'){ banner.style.display='none'; return; }
+
+  const shift = shifts.find(s=>s.id===sid);
+  // No shift assigned → use default 09:00 with 15 min grace
+  const startStr = shift ? shift.start : '09:00';
+  const grace    = shift ? (shift.grace||0) : 15;
+  const shiftName= shift ? shift.name : '預設上班時間';
+
+  const [sh,sm] = startStr.split(':').map(Number);
+  const lateMin  = sh*60+sm+grace;
+  const nowMin   = now.getHours()*60+now.getMinutes();
+
+  // Don't warn on weekends unless shift is explicitly assigned
+  if(!shift && (now.getDay()===0||now.getDay()===6)){ banner.style.display='none'; return; }
+
+  if(nowMin > lateMin){
+    const diff = nowMin - lateMin;
+    document.getElementById('lateMsg').textContent =
+      `已超過「${shiftName}」上班時間 ${diff} 分鐘，請盡速打卡！`;
+    banner.style.display='flex';
+  } else {
+    banner.style.display='none';
+  }
+}
+
+// ════════════════════════════════════════
+// AUTH STATE
+// ════════════════════════════════════════
+
+function simpleHash(str){
+  // Simple deterministic hash (not crypto-secure, but fine for local use)
+  let h = 0;
+  for(let i=0;i<str.length;i++) h = Math.imul(31,h)+str.charCodeAt(i)|0;
+  return 'h'+Math.abs(h).toString(36);
+}
+
+// ════════════════════════════════════════
+// LOGIN UI
+// ════════════════════════════════════════
+function switchLoginTab(tab){
+  const isEmp = tab==='emp';
+  document.getElementById('empLoginForm').style.display  = isEmp?'block':'none';
+  document.getElementById('adminLoginForm').style.display= isEmp?'none':'block';
+  const te=document.getElementById('tabEmp'), ta=document.getElementById('tabAdmin');
+  te.style.borderColor  = isEmp?'var(--blueD)':'var(--border2)';
+  te.style.background   = isEmp?'rgba(160,120,80,.1)':'transparent';
+  te.style.color        = isEmp?'var(--blueD)':'var(--muted2)';
+  ta.style.borderColor  = isEmp?'var(--border2)':'var(--amber)';
+  ta.style.background   = isEmp?'transparent':'rgba(176,136,64,.1)';
+  ta.style.color        = isEmp?'var(--muted2)':'var(--amber)';
+}
+
+function populateLoginEmpSel(){
+  const sel = document.getElementById('loginEmpSel');
+  sel.innerHTML = employees.map(e=>`<option value="${e.id}">${e.name}（${e.dept}）</option>`).join('');
+  checkFirstLogin();
+}
+
+function checkFirstLogin(){
+  const empId = document.getElementById('loginEmpSel').value;
+  const isFirst = !empPasswords[empId] || empPasswords[empId]==='FIRST';
+  const pwdBlock = document.getElementById('empPwdBlock');
+  const note = document.getElementById('firstLoginNote');
+  const btn = document.getElementById('empLoginBtn');
+  if(isFirst){
+    pwdBlock.style.display = 'none';
+    note.style.display = 'block';
+    btn.textContent = '設定密碼並登入';
+  } else {
+    pwdBlock.style.display = 'block';
+    note.style.display = 'none';
+    btn.textContent = '登入';
+  }
+}
+
+function doEmpLogin(){
+  const empId  = document.getElementById('loginEmpSel').value;
+  const pwd    = document.getElementById('loginEmpPwd').value;
+  const emp    = employees.find(e=>e.id===empId);
+  if(!emp){ toast('找不到員工','te'); return; }
+
+  const isFirst = !empPasswords[empId] || empPasswords[empId]==='FIRST';
+  if(isFirst){
+    // 第一次登入：直接跳出設定密碼 modal，不需要先輸入密碼
+    document.getElementById('firstPwdName').textContent = `歡迎 ${emp.name}！請設定您的登入密碼`;
+    document.getElementById('firstPwd1').value = '';
+    document.getElementById('firstPwd2').value = '';
+    window._firstLoginEmpId = empId;
+    openModal('firstPwdModal');
+  } else {
+    if(!pwd){ toast('請輸入密碼','te'); return; }
+    if(simpleHash(pwd) !== empPasswords[empId]){ toast('密碼錯誤','te'); document.getElementById('loginEmpPwd').value=''; return; }
+    loginAs({id:emp.id, name:emp.name, dept:emp.dept, empType:emp.empType, flexible:emp.flexible, role:'emp'});
+  }
+}
+
+function confirmFirstPwd(){
+  const p1 = document.getElementById('firstPwd1').value;
+  const p2 = document.getElementById('firstPwd2').value;
+  if(p1.length < 4){ toast('密碼至少 4 位','te'); return; }
+  if(p1 !== p2){ toast('兩次密碼不一致','te'); return; }
+  const empId = window._firstLoginEmpId;
+  empPasswords[empId] = simpleHash(p1);
+  save('wf_empPwd', empPasswords);
+  closeModal('firstPwdModal');
+  const emp = employees.find(e=>e.id===empId);
+  loginAs({id:emp.id, name:emp.name, dept:emp.dept, empType:emp.empType, flexible:emp.flexible, role:'emp'});
+  toast(`密碼設定成功，歡迎 ${emp.name}！`,'ts');
+}
+
+function doAdminLogin(){
+  const pwd = document.getElementById('loginAdminPwd').value;
+  // Reload fresh from localStorage
+  settings = load('wf_settings', {adminPwd:'eprsay8g9y'});
+  if(!settings.adminPwd) settings.adminPwd = 'eprsay8g9y';
+  if(pwd === settings.adminPwd){
+    loginAs({id:'__admin__', name:'管理員', dept:'', role:'admin'});
+  } else {
+    toast('管理員密碼錯誤','te');
+    document.getElementById('loginAdminPwd').value='';
+  }
+}
+
+function loginAs(user){
+  currentUser = user;
+  save('wf_currentUser', currentUser);
+  closeModal('loginScreen');
+  applyUserUI();
+  initGeo();
+}
+
+function doLogout(){
+  currentUser = null;
+  save('wf_currentUser', null);
+  // Reset UI
+  document.getElementById('loginAdminPwd').value='';
+  document.getElementById('loginEmpPwd').value='';
+  showLoginScreen();
+}
+
+function showLoginScreen(){
+  populateLoginEmpSel();
+  openModal('loginScreen');
+  switchLoginTab('emp');
+}
+
+function applyUserUI(){
+  const user = currentUser;
+  if(!user) return;
+  const isAdmin = user.role==='admin';
+
+  // Sidebar chips
+  document.getElementById('adminChip').style.display = isAdmin ? 'block' : 'none';
+  const uc = document.getElementById('userChip');
+  if(!isAdmin){ uc.style.display='block'; uc.textContent = '👤 ' + user.name; }
+  else { uc.style.display='none'; }
+
+  // Topbar
+  document.getElementById('topUserBadge').textContent = isAdmin ? '👑 管理員' : `👤 ${user.name}`;
+
+  // Admin pages visibility — 用 hidden attribute 標記，不干擾 .page.active 機制
+  // Nav buttons
+  document.querySelectorAll('.admin-nav').forEach(el => el.style.display = isAdmin ? 'flex' : 'none');
+  document.querySelectorAll('.emp-nav').forEach(el => el.style.display = isAdmin ? 'none' : 'flex');
+
+  // admin-only-el (toolbar sections)
+  document.querySelectorAll('.admin-only-el').forEach(el => el.style.display = isAdmin ? 'flex' : 'none');
+
+  // Default landing page
+  if(isAdmin){
+    go('schedule', document.querySelector('.nav-btn.admin-nav'));
+  } else {
+    go('punch', document.querySelector('.nav-btn.emp-nav'));
+  }
+
+  // Punch page: lock to current user (emp) or show selector (admin)
+  const empSel = document.getElementById('empSel');
+  const empDisplay = document.getElementById('punchEmpDisplay');
+  if(isAdmin){
+    empSel.style.display='block';
+    empDisplay.style.display='none';
+    renderEmpSel();
+  } else {
+    empSel.style.display='none';
+    empDisplay.style.display='block';
+    empDisplay.textContent = `${user.name}（${user.dept}）`;
+    // Sync hidden select value
+    empSel.value = user.id;
+    onEmpChange();
+  }
+
+  updatePunchUI(); updateStats(); renderTodayRecs();
+}
+
+// ════════════════════════════════════════
+// NAV
+// ════════════════════════════════════════
+// PAGE_TITLES moved to top
+function go(id, btn){
+  const target = document.getElementById('page-'+id);
+  if(!target){ toast('找不到頁面: '+id, 'te'); return; }
+
+  const isAdminUser = currentUser?.role === 'admin';
+
+  // 員工不能進管理頁，管理員不能進員工專屬頁
+  if(target.dataset.adminOnly === '1' && !isAdminUser) return;
+  if(target.dataset.empOnly   === '1' &&  isAdminUser) return;
+
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  target.classList.add('active');
+  if(btn) btn.classList.add('active');
+
+  const t = PAGE_TITLES[id] || id;
+  const mid = Math.floor(t.length / 2);
+  document.getElementById('topTitle').innerHTML = t.slice(0,mid) + '<span>' + t.slice(mid) + '</span>';
+
+  try {
+    if(id === 'schedule')   { renderCalendar(); renderDragPanel(); }
+    if(id === 'records')    { renderRecords(); renderAllRecFilterOpts(); }
+    if(id === 'shifts')       renderShiftList();
+    if(id === 'employees')    renderEmpList();
+    if(id === 'punch')        initGeo();
+    if(id === 'settings')     applyGeoUI();
+    if(id === 'mySchedule')   renderMyCalendar();
+  } catch(e) {
+    toast('頁面載入錯誤: ' + e.message, 'te');
+    console.error('go('+id+') error:', e);
+  }
+}
+
+// ════════════════════════════════════════
+// EMPLOYEES
+// ════════════════════════════════════════
+function renderEmpSel(){
+  const sel = document.getElementById('empSel');
+  if(!sel) return;
+  sel.innerHTML = employees.map(e=>`<option value="${e.id}">${e.name}（${e.dept}）</option>`).join('');
+  onEmpChange();
+}
+function renderEmpChips(){
+  const row = document.getElementById('empChips');
+  if(!row) return; // 新版排班已移除此元素
+  row.innerHTML = employees.map(e=>`
+    <button class="sched-emp-chip${e.id===schedEmpId?' active':''}" onclick="selectSchedEmp('${e.id}',this)">${e.name}</button>
+  `).join('');
+}
+function renderAllRecFilterOpts(){
+  const sel = document.getElementById('filterEmpRec');
+  if(!sel) return;
+  sel.innerHTML='<option value="">全部員工</option>'+
+    employees.map(e=>`<option value="${e.id}">${e.name}</option>`).join('');
+}
+function renderEmpList(){
+  const el = document.getElementById('empListEl');
+  if(!employees.length){el.innerHTML='<div class="empty">尚無員工</div>';return;}
+  el.innerHTML = employees.map((e,i)=>`
+    <div class="emp-row2">
+      <div style="display:flex;align-items:center;gap:.7rem;">
+        <div class="emp-avatar" style="background:${empColor(e)}22;color:${empColor(e)};">${e.name[0]}</div>
+        <div>
+          <div style="font-weight:600;font-size:.88rem;">${e.name}
+            <span style="margin-left:.4rem;padding:.1rem .45rem;border-radius:4px;font-size:.68rem;font-weight:700;${e.empType==='pt'?'background:rgba(122,110,158,.15);color:var(--mauve);':'background:rgba(107,143,114,.12);color:var(--sage);'}">${e.empType==='pt'?'PT':'FT'}</span>
+            ${e.flexible?`<span style="margin-left:.2rem;padding:.1rem .4rem;border-radius:4px;font-size:.65rem;font-weight:700;background:rgba(158,128,64,.12);color:var(--amber);">彈性</span>`:''}
+          </div>
+          <div style="font-size:.73rem;color:var(--muted2);">${e.dept}</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:.4rem;">
+        <button class="btn btn-ghost btn-sm" onclick="openEditEmp(${i})" data-tip="編輯員工資料" style="min-width:44px;">編輯</button>
+        <button class="btn btn-rose btn-sm" onclick="removeEmp(${i})" data-tip="刪除此員工" style="min-width:44px;">刪除</button>
+      </div>
+    </div>`).join('');
+}
+function addEmp(){
+  const name=document.getElementById('newEmpName').value.trim();
+  const dept=document.getElementById('newEmpDept').value;
+  const empType=document.getElementById('newEmpType').value;
+  const flexible=document.getElementById('newEmpFlexible').checked;
+  if(!name){toast('請輸入姓名','te');return;}
+  if(employees.find(e=>e.name===name)){toast('員工已存在','te');return;}
+  employees.push({id:uid(),name,dept,empType,flexible});
+  save('wf_employees',employees);
+  renderEmpSel(); renderEmpChips(); renderEmpList(); renderAllRecFilterOpts();
+  document.getElementById('newEmpName').value='';
+  document.getElementById('newEmpFlexible').checked=false;
+  toast(`已新增：${name}（${empType==='pt'?'PT':'FT'}${flexible?' · 彈性':''}）`,'ts');
+}
+function removeEmp(i){
+  const name=employees[i].name;
+  employees.splice(i,1);
+  save('wf_employees',employees);
+  renderEmpSel(); renderEmpChips(); renderEmpList(); renderAllRecFilterOpts();
+  toast(`已移除：${name}`,'ti');
+}
+function openEditEmp(i){
+  const e = employees[i];
+  document.getElementById('editEmpIdx').value    = i;
+  document.getElementById('editEmpName').value   = e.name;
+  document.getElementById('editEmpDept').value   = e.dept;
+  document.getElementById('editEmpType').value   = e.empType||'ft';
+  document.getElementById('editEmpFlexible').checked = !!e.flexible;
+  document.getElementById('editEmpPwd').value    = '';
+  openModal('editEmpModal');
+}
+function saveEditEmp(){
+  const i    = parseInt(document.getElementById('editEmpIdx').value);
+  const name = document.getElementById('editEmpName').value.trim();
+  const dept = document.getElementById('editEmpDept').value;
+  const empType  = document.getElementById('editEmpType').value;
+  const flexible = document.getElementById('editEmpFlexible').checked;
+  const newPwd   = document.getElementById('editEmpPwd').value;
+  if(!name){ toast('請輸入姓名','te'); return; }
+  // Check duplicate name (ignore self)
+  if(employees.find((e,idx)=>e.name===name&&idx!==i)){ toast('員工名稱已存在','te'); return; }
+  employees[i] = {...employees[i], name, dept, empType, flexible};
+  save('wf_employees', employees);
+  // Update password if provided
+  if(newPwd){
+    if(newPwd.length < 4){ toast('密碼至少 4 位','te'); return; }
+    empPasswords[employees[i].id] = simpleHash(newPwd);
+    save('wf_empPwd', empPasswords);
+  }
+  closeModal('editEmpModal');
+  renderEmpSel(); renderEmpChips(); renderEmpList(); renderAllRecFilterOpts();
+  toast(`已更新：${name}`,'ts');
+}
+function selectSchedEmp(id,btn){
+  schedEmpId=id;
+  document.querySelectorAll('.sched-emp-chip').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderCalendar();
+}
+
+// ════════════════════════════════════════
+// SHIFTS
+// ════════════════════════════════════════
+function renderShiftList(){
+  const el = document.getElementById('shiftList');
+  if(!shifts.length){el.innerHTML='<div class="empty">尚無班別</div>';return;}
+  el.innerHTML = shifts.map((s,i)=>`
+    <div class="shift-row">
+      <div class="shift-info" style="display:flex;align-items:center;gap:.7rem;">
+        <div class="shift-color-dot" style="background:${s.color};width:12px;height:12px;border-radius:50%;flex-shrink:0;"></div>
+        <div>
+          <div class="shift-name-lbl">${s.name}</div>
+          <div class="shift-time-lbl">${s.start} → ${s.end}</div>
+          <div class="shift-grace-lbl">寬限 ${s.grace} 分鐘</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:.4rem;">
+        <button class="btn btn-ghost btn-sm" onclick="openEditShift(${i})" data-tip="編輯班別">✏️ 編輯</button>
+        <button class="btn btn-rose btn-sm" onclick="removeShift(${i})" data-tip="刪除此班別">刪除</button>
+      </div>
+    </div>`).join('');
+}
+function addShift(){
+  const name=document.getElementById('shiftName').value.trim();
+  const start=document.getElementById('shiftStart').value;
+  const end=document.getElementById('shiftEnd').value;
+  const color=document.getElementById('shiftColor').value;
+  const grace=parseInt(document.getElementById('shiftGrace').value)||15;
+  if(!name){toast('請輸入班別名稱','te');return;}
+  if(!validTime(start)||!validTime(end)){toast('時間格式錯誤，請輸入 HH:MM（例：08:00）','te');return;}
+  if(shifts.find(s=>s.name===name)){toast('班別名稱已存在','te');return;}
+  shifts.push({id:uid(),name,start,end,color,grace});
+  save('wf_shifts',shifts);
+  renderShiftList(); renderDragPanel();
+  document.getElementById('shiftName').value='';
+  toast(`已新增班別：${name}`,'ts');
+}
+function openEditShift(i){
+  const s = shifts[i];
+  document.getElementById('editShiftIdx').value   = i;
+  document.getElementById('editShiftName').value  = s.name;
+  document.getElementById('editShiftStart').value = s.start;
+  document.getElementById('editShiftEnd').value   = s.end;
+  document.getElementById('editShiftGrace').value = s.grace;
+  // Set color dropdown - find matching option, fallback to first
+  const sel = document.getElementById('editShiftColor');
+  const opt = [...sel.options].find(o => o.value === s.color);
+  sel.value = opt ? s.color : sel.options[0].value;
+  openModal('editShiftModal');
+}
+function saveEditShift(){
+  const idxEl = document.getElementById('editShiftIdx');
+  const i = parseInt(idxEl ? idxEl.value : '-1');
+  const name  = document.getElementById('editShiftName').value.trim();
+  const start = document.getElementById('editShiftStart').value;
+  const end   = document.getElementById('editShiftEnd').value;
+  const color = document.getElementById('editShiftColor').value;
+  const grace = parseInt(document.getElementById('editShiftGrace').value)||15;
+  if(isNaN(i)||i<0||i>=shifts.length){toast('索引錯誤（'+i+'），請重新開啟編輯','te');return;}
+  if(!name){toast('請輸入班別名稱','te');return;}
+  if(!validTime(start)||!validTime(end)){toast('時間格式錯誤，請輸入 HH:MM（例：08:00）','te');return;}
+  if(shifts.find((s,idx)=>s.name===name && idx!==i)){toast('班別名稱已存在','te');return;}
+  shifts[i] = {...shifts[i], name, start, end, color, grace};
+  save('wf_shifts',shifts);
+  closeModal('editShiftModal');
+  renderShiftList(); renderDragPanel(); renderCalendar();
+  toast(`已更新班別：${name}`,'ts');
+}
+function removeShift(i){
+  const name=shifts[i].name;
+  shifts.splice(i,1);
+  save('wf_shifts',shifts);
+  renderShiftList(); renderDragPanel(); renderCalendar();
+  toast(`已刪除班別：${name}`,'ti');
+}
+function renderDragPanel(){
+  const row = document.getElementById('dragShiftsRow');
+  row.innerHTML = shifts.map(s=>`
+    <div class="drag-shift" draggable="true"
+      style="background:${s.color}22;color:${s.color};border:1px solid ${s.color}44;"
+      ondragstart="dragShiftId='${s.id}'"
+      onclick="dragShiftId='${s.id}'"
+    >
+      <span style="width:8px;height:8px;border-radius:50%;background:${s.color};display:inline-block;"></span>
+      ${s.name} <span style="font-size:.7rem;opacity:.7;">${s.start}~${s.end}</span>
+    </div>
+  `).join('') +
+  `<div class="drag-shift drag-off" draggable="true" ondragstart="dragShiftId='off'" onclick="dragShiftId='off'">🌙 休假</div>
+   <div class="drag-shift drag-holiday" draggable="true" ondragstart="dragShiftId='holiday'" onclick="dragShiftId='holiday'">🎌 假日</div>`;
+}
+
+// ════════════════════════════════════════
+// SCHEDULE CALENDAR
+// ════════════════════════════════════════
+// 台灣國定假日 — 串接政府開放資料
+// 來源：ruyut/TaiwanCalendar (行政院行政機關辦公日曆)
+// API：https://cdn.jsdelivr.net/gh/ruyut/TaiwanCalendar/data/{year}.json
+// ════════════════════════════════════════
+// _hwCache moved to top
+// _hwLoading moved to top
+
+async function fetchTWHolidays(year){
+  if(_hwCache[year]) return;
+  if(_hwLoading[year]) return;
+  _hwLoading[year] = true;
+
+  // 離線備援資料（2025-2026 台灣政府行政機關辦公日曆）
+  const OFFLINE = {
+    2025: {
+      '2025-01-01':'元旦','2025-01-27':'農曆除夕','2025-01-28':'春節','2025-01-29':'春節',
+      '2025-01-30':'春節','2025-01-31':'春節','2025-02-01':'春節','2025-02-02':'春節',
+      '2025-02-28':'和平紀念日','2025-04-03':'兒童節','2025-04-04':'清明節',
+      '2025-05-01':'勞動節','2025-05-31':'端午節','2025-06-01':'端午節補假',
+      '2025-10-06':'中秋節','2025-10-10':'國慶日',
+    },
+    2026: {
+      '2026-01-01':'元旦','2026-01-02':'元旦補假',
+      '2026-02-16':'農曆除夕','2026-02-17':'春節','2026-02-18':'春節',
+      '2026-02-19':'春節','2026-02-20':'春節','2026-02-23':'春節補假',
+      '2026-02-28':'和平紀念日','2026-03-02':'和平紀念日補假',
+      '2026-04-03':'兒童節補假','2026-04-04':'兒童節','2026-04-05':'清明節','2026-04-06':'清明節補假',
+      '2026-05-01':'勞動節','2026-06-19':'端午節','2026-06-20':'端午節補假',
+      '2026-09-25':'中秋節','2026-09-26':'中秋節補假',
+      '2026-10-09':'國慶日補假','2026-10-10':'國慶日',
+    }
+  };
+
+  try {
+    const res = await fetch(`https://cdn.jsdelivr.net/gh/ruyut/TaiwanCalendar/data/${year}.json`);
+    if(!res.ok) throw new Error('fetch fail');
+    const list = await res.json();
+    const map = {};
+    list.forEach(item => {
+      if(item.isHoliday && item.description){
+        const ds = item.date.slice(0,4)+'-'+item.date.slice(4,6)+'-'+item.date.slice(6,8);
+        map[ds] = item.description;
+      }
+    });
+    _hwCache[year] = map;
+    renderCalendar();
+    renderMyCalendar();
+  } catch(e) {
+    // 網路失敗 → 使用離線備援資料
+    _hwCache[year] = OFFLINE[year] || {};
+    renderCalendar();
+    renderMyCalendar();
+  }
+}
+
+function getHolidayName(ds){
+  const year = parseInt(ds.slice(0,4));
+  if(!_hwCache[year]){
+    fetchTWHolidays(year); // kick off async fetch
+    return null;
+  }
+  return _hwCache[year][ds] || null;
+}
+
+
+function renderCalendar(){
+  const table = document.getElementById('schedGrid');
+  if(!table) return;
+  const titleEl = document.getElementById('calTitle');
+  if(titleEl) titleEl.textContent = `${calY} 年 ${calM+1} 月`;
+  const daysInMonth = new Date(calY, calM+1, 0).getDate();
+  const today = todayStr();
+  const WD_SHORT = ['日','一','二','三','四','五','六'];
+
+  // ── Header rows: 日期 + 星期 ──
+  let html = '<thead>';
+
+  // Row 1: 日期
+  html += '<tr><th class="sg-th-name" style="font-size:.7rem;vertical-align:bottom;">員工</th>';
+  for(let d=1; d<=daysInMonth; d++){
+    const ds  = `${calY}-${pad(calM+1)}-${pad(d)}`;
+    const dow = new Date(calY,calM,d).getDay();
+    const isToday = ds===today;
+    const isSun = dow===0, isSat = dow===6;
+    const twH = getHolidayName(ds);
+    let cls = 'sg-th-day';
+    if(isToday) cls += ' today-col';
+    else if(isSun) cls += ' sun-col';
+    else if(isSat) cls += ' sat-col';
+    else if(twH)   cls += ' sun-col'; // national holiday = red
+    html += `<th class="${cls}">${d}<br><span style="font-weight:400;font-size:.62rem;">${WD_SHORT[dow]}</span></th>`;
+  }
+  html += '</tr></thead>';
+
+  // ── Body: one row per employee ──
+  html += '<tbody>';
+  employees.forEach(emp => {
+    const isPT = emp.empType === 'pt';
+    html += `<tr>`;
+    html += `<td class="sg-td-name">${emp.name}<span class="sg-type">${emp.empType==='pt'?'PT':'FT'}</span></td>`;
+
+    for(let d=1; d<=daysInMonth; d++){
+      const ds  = `${calY}-${pad(calM+1)}-${pad(d)}`;
+      const dow = new Date(calY,calM,d).getDay();
+      const key = emp.id+':'+ds;
+      const val = schedule[key];
+      const shift = val ? shifts.find(s=>s.id===val) : null;
+      const twH   = getHolidayName(ds);
+      const isToday = ds===today;
+      const isSun = dow===0, isSat = dow===6;
+
+      let cls = 'sg-cell';
+      let content = '';
+      let bg = '', color = '';
+
+      if(val==='off'){
+        cls += ' sg-off'; content='休';
+      } else if(val==='holiday'|| (twH && !val)){
+        cls += ' sg-holiday'; content = twH ? twH.slice(0,2) : '假';
+        bg = 'rgba(158,128,64,.15)'; color='var(--amber)';
+      } else if(shift){
+        bg=shift.color+'28'; color=shift.color;
+        content = shift.name;
+      } else if(isSun||isSat){
+        cls += ' sg-weekend'; content='';
+      } else {
+        cls += ' sg-empty'; content='';
+      }
+
+      if(twH && val && val!=='holiday') {
+        // has holiday overlay AND custom schedule
+        cls += ' sg-holiday';
+      }
+      if(isToday) cls += ' sg-today';
+
+      const style = bg ? `background:${bg};color:${color};` : '';
+      const title = shift ? `${shift.name} ${shift.start}~${shift.end}` : (twH||'');
+
+      html += `<td class="${cls}" style="${style}"
+        title="${title}"
+        ondragover="event.preventDefault()"
+        ondrop="gridDrop('${emp.id}','${ds}')"
+        onclick="gridClick('${emp.id}','${ds}')"
+      >${content}</td>`;
+    }
+    html += '</tr>';
+  });
+  html += '</tbody>';
+  table.innerHTML = html;
+}
+
+function gridDrop(empId, ds){
+  if(!dragShiftId) return;
+  gridAssign(empId, ds, dragShiftId);
+}
+
+function gridClick(empId, ds){
+  if(dragShiftId){
+    gridAssign(empId, ds, dragShiftId);
+    return;
+  }
+  schedEmpId = empId; // set context for modal
+  openAssignModal(ds);
+}
+
+function gridAssign(empId, ds, sid){
+  const key = empId+':'+ds;
+  if(sid==='clear') delete schedule[key];
+  else schedule[key] = sid;
+  save('wf_schedule', schedule);
+  renderCalendar();
+  updatePunchUI(); updateStats();
+}
+
+function dropOnCell(ds){ if(!dragShiftId||!schedEmpId) return; assignCell(ds, dragShiftId); }
+
+function cellClick(ds){
+  if(dragShiftId){ assignCell(ds, dragShiftId); return; }
+  openAssignModal(ds);
+}
+
+function assignCell(ds, sid){
+  if(!schedEmpId) return;
+  gridAssign(schedEmpId, ds, sid);
+}
+
+function openAssignModal(ds){
+  const emp = employees.find(e=>e.id===schedEmpId);
+  const label = emp ? `${ds}  ·  ${emp.name}` : ds;
+  document.getElementById('assignDateTitle').textContent = label;
+  const key = schedEmpId+':'+ds;
+  const current = schedule[key];
+
+  let html = shifts.map(s=>`
+    <button onclick="gridAssign('${schedEmpId}','${ds}','${s.id}');closeAssignModal();" style="
+      display:flex;align-items:center;gap:.6rem;padding:.55rem .9rem;border-radius:7px;
+      background:${s.color}18;color:${s.color};border:1px solid ${s.color}33;
+      cursor:pointer;font-family:'Noto Sans TC',sans-serif;font-size:.85rem;font-weight:600;
+      ${current===s.id?'outline:2px solid '+s.color+';':''}"
+    ><span style="width:8px;height:8px;border-radius:50%;background:${s.color};display:inline-block;"></span>
+      ${s.name} <span style="font-size:.73rem;opacity:.7;margin-left:.2rem;">${s.start}~${s.end}</span>
+    </button>`).join('');
+  html += `<button onclick="gridAssign('${schedEmpId}','${ds}','off');closeAssignModal();" style="display:flex;align-items:center;gap:.6rem;padding:.55rem .9rem;border-radius:7px;background:rgba(122,110,158,.12);color:var(--mauve);border:1px solid rgba(122,110,158,.25);cursor:pointer;font-family:'Noto Sans TC',sans-serif;font-size:.85rem;font-weight:600;">🌙 休假</button>`;
+  html += `<button onclick="gridAssign('${schedEmpId}','${ds}','holiday');closeAssignModal();" style="display:flex;align-items:center;gap:.6rem;padding:.55rem .9rem;border-radius:7px;background:rgba(176,136,64,.12);color:var(--amber);border:1px solid rgba(176,136,64,.22);cursor:pointer;font-family:'Noto Sans TC',sans-serif;font-size:.85rem;font-weight:600;">🎌 假日</button>`;
+  html += `<button onclick="gridAssign('${schedEmpId}','${ds}','clear');closeAssignModal();" style="display:flex;align-items:center;gap:.6rem;padding:.55rem .9rem;border-radius:7px;background:var(--s2);color:var(--muted2);border:1px solid var(--border2);cursor:pointer;font-family:'Noto Sans TC',sans-serif;font-size:.85rem;">✕ 清除</button>`;
+
+  document.getElementById('assignShiftOpts').innerHTML = html;
+  openModal('assignModal');
+}
+function closeAssignModal(){ closeModal('assignModal'); }
+
+function exportScheduleExcel(){
+  if(typeof XLSX === 'undefined'){
+    toast('❌ Excel 函式庫未載入，請用 localhost 或 https 開啟','te'); return;
+  }
+  if(typeof XLSX === 'undefined'){
+    toast('需要網路連線才能匯出 Excel（XLSX 函式庫未載入）','te');
+    return;
+  }
+  try {
+    const daysInMonth = new Date(calY, calM+1, 0).getDate();
+    const monthStr = `${calY}-${pad(calM+1)}`;
+    const WD_SHORT = ['日','一','二','三','四','五','六'];
+
+    if(!employees.length){ toast('尚無員工資料','tw'); return; }
+
+    const rows = employees.map(emp=>{
+      const row = { '員工':emp.name, '類型':emp.empType==='pt'?'PT':'FT', '彈性':emp.flexible?'是':'' };
+      for(let d=1;d<=daysInMonth;d++){
+        const ds  = `${calY}-${pad(calM+1)}-${pad(d)}`;
+        const dow = new Date(calY,calM,d).getDay();
+        const key = emp.id+':'+ds;
+        const val = schedule[key];
+        const shift = val ? shifts.find(s=>s.id===val) : null;
+        const twH = getHolidayName(ds);
+        row[`${d}(${WD_SHORT[dow]})`] =
+          val==='off' ? '休' :
+          val==='holiday' ? '假' :
+          shift ? shift.name :
+          twH ? '假' : '';
+      }
+      return row;
+    });
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [{wch:10},{wch:4},{wch:4},...Array(daysInMonth).fill({wch:5})];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, `${calY}年${calM+1}月排班`);
+    XLSX.writeFile(wb, `排班表_${monthStr}.xlsx`);
+    toast('✓ 排班表已匯出','ts');
+  } catch(e) {
+    toast('匯出失敗：' + e.message, 'te');
+    console.error(e);
+  }
+}
+
+function calPrev(){ calM--; if(calM<0){calM=11;calY--;} renderCalendar(); }
+function calNext(){ calM++; if(calM>11){calM=0;calY++;} renderCalendar(); }
+
+function myCalPrev(){ myCalM--; if(myCalM<0){myCalM=11;myCalY--;} renderMyCalendar(); }
+function myCalNext(){ myCalM++; if(myCalM>11){myCalM=0;myCalY++;} renderMyCalendar(); }
+
+function renderMyCalendar(){
+  const empId = currentUser?.id;
+  if(!empId){ return; }
+
+  // Init to current month if not set
+  if(myCalY==null){ const n=new Date(); myCalY=n.getFullYear(); myCalM=n.getMonth(); }
+
+  document.getElementById('myCalTitle').textContent = `${myCalY} 年 ${myCalM+1} 月`;
+
+  const table = document.getElementById('myCalTable');
+  const today = todayStr();
+  const first = new Date(myCalY, myCalM, 1);
+  const last  = new Date(myCalY, myCalM+1, 0);
+
+  // Pre-fetch holidays
+  fetchTWHolidays(myCalY);
+
+  let html = '<thead><tr>';
+  html += WD.map((d,i)=>`<th class="${i===5?'sat':i===6?'sun':''}">${d}</th>`).join('');
+  html += '</tr></thead><tbody>';
+
+  const firstDow = first.getDay();
+  const offset = (firstDow===0) ? 6 : firstDow-1;
+  let day = 1 - offset;
+
+  // Collect stats for the month
+  let workDays=0, offDays=0, holidayDays=0, unassigned=0;
+  const shiftCount = {};
+
+  for(let w=0;w<6;w++){
+    let allOther=true;
+    let rowHtml='<tr>';
+    for(let d=0;d<7;d++,day++){
+      const cur = new Date(myCalY, myCalM, day);
+      const ds  = `${cur.getFullYear()}-${pad(cur.getMonth()+1)}-${pad(cur.getDate())}`;
+      const key = empId+':'+ds;
+      const val = schedule[key];
+      const shift = val ? shifts.find(s=>s.id===val) : null;
+      const isOther = cur.getMonth()!==myCalM;
+      const isToday = ds===today;
+      const isHoliday = val==='holiday';
+      const isOff = val==='off';
+      const twHoliday = !isOther ? getHolidayName(ds) : null;
+      const isSun = cur.getDay()===0;
+      const isSat = cur.getDay()===6;
+      if(!isOther) allOther=false;
+
+      // Stats
+      if(!isOther){
+        if(isOff) offDays++;
+        else if(isHoliday||twHoliday) holidayDays++;
+        else if(shift){ workDays++; shiftCount[shift.name]=(shiftCount[shift.name]||0)+1; }
+        else if(!isSat&&!isSun) unassigned++;
+      }
+
+      let cls='cal-cell';
+      if(isOther) cls+=' other-m';
+      if(isToday) cls+=' today';
+      if(isHoliday||twHoliday) cls+=' holiday';
+      if(isOff) cls+=' dayoff';
+
+      let inner=`<div class="cal-day${isSun&&!isOther?' sun-num':isSat&&!isOther?' sat-num':''}">${cur.getDate()}</div><div class="cal-shift-list">`;
+      if(twHoliday) inner+=`<div class="cal-holiday-tag" title="${twHoliday}">🎌 ${twHoliday}</div>`;
+      if(isHoliday&&!twHoliday) inner+=`<div class="cal-holiday-tag">🎌 假日</div>`;
+      else if(isOff) inner+=`<div class="cal-off-tag">🌙 休假</div>`;
+      else if(shift) inner+=`<div class="cal-shift-tag" style="background:${shift.color}28;color:${shift.color};">${shift.name}<br><span style="font-size:.6rem;opacity:.8;">${shift.start}-${shift.end}</span></div>`;
+      inner+='</div>';
+
+      rowHtml+=`<td class="${cls}">${inner}</td>`;
+    }
+    rowHtml+='</tr>';
+    if(!allOther) html+=rowHtml;
+  }
+  html+='</tbody>';
+  table.innerHTML=html;
+
+  // Legend - show shifts used this month
+  const legend = document.getElementById('myCalLegend');
+  if(!legend) return;
+  const usedShifts = shifts.filter(s=>shiftCount[s.name]);
+  legend.innerHTML = usedShifts.map(s=>
+    `<span style="display:flex;align-items:center;gap:.3rem;">
+      <span style="width:8px;height:8px;border-radius:50%;background:${s.color};display:inline-block;flex-shrink:0;"></span>
+      ${s.name}
+    </span>`
+  ).join('') +
+  `<span style="color:var(--mauve);">🌙 休假</span>` +
+  `<span style="color:var(--amber);">🎌 假日</span>`;
+
+  // Stats cards
+  const statsEl = document.getElementById('myCalStats');
+  statsEl.innerHTML = `
+    <div class="scard"><div class="sval" style="color:var(--blueD);">${workDays}</div><div class="slbl">排班天數</div></div>
+    <div class="scard"><div class="sval" style="color:var(--mauve);">${offDays}</div><div class="slbl">休假天數</div></div>
+    <div class="scard"><div class="sval" style="color:var(--amber);">${holidayDays}</div><div class="slbl">假日天數</div></div>
+    <div class="scard"><div class="sval" style="color:var(--muted2);">${unassigned}</div><div class="slbl">未排班（平日）</div></div>
+  `;
+}
+
+// ════════════════════════════════════════
+// PUNCH
+// ════════════════════════════════════════
+function onEmpChange(){
+  // If admin, sync empSel; if employee, empId is fixed to currentUser
+  updatePunchUI(); updateStats();
+}
+
+function getEmpId(){
+  if(!currentUser) return null;
+  if(currentUser.role==='admin') return document.getElementById('empSel').value;
+  return currentUser.id;
+}
+
+function getLastPunch(empId){
+  const today = todayStr();
+  const list = records.filter(r =>
+    r.empId === empId &&
+    r.date  === today &&
+    (r.type === 'in' || r.type === 'out')
+  ).sort((a,b) => a.time.localeCompare(b.time)); // 升序，最新的在最後
+  return list.length ? list[list.length-1] : null;
+}
+
+function updatePunchUI(){
+  const empId = getEmpId();
+  if(!empId) return;
+  const last  = getLastPunch(empId);
+  const badge = document.getElementById('statusBadge');
+  const btnIn = document.getElementById('btnIn');
+  const btnOut= document.getElementById('btnOut');
+  const info  = document.getElementById('lastInfo');
+
+  // 檢查今日排班
+  const key = empId+':'+todayStr();
+  const sid  = schedule[key];
+  const shift = shifts.find(s=>s.id===sid);
+  const empData = employees.find(e=>e.id===empId);
+  const isFlexible = empData?.flexible === true;
+  const hasSchedule = shift != null;
+  const isOff = sid==='off';
+  const isHoliday = sid==='holiday';
+
+  // 檢查今天已打的卡
+  const todayPunches = records.filter(r =>
+    r.empId === empId && r.date === todayStr() &&
+    (r.type === 'in' || r.type === 'out')
+  );
+  const hasIn  = todayPunches.some(r => r.type === 'in');
+  const hasOut = todayPunches.some(r => r.type === 'out');
+
+  // 只有休假/假日才鎖定按鈕
+  if(isOff || isHoliday){
+    btnIn.disabled=true; btnOut.disabled=true;
+    badge.textContent = isOff?'休假':'假日';
+    badge.className = isOff?'badge badge-off':'badge badge-holiday';
+    info.textContent='今日無法打卡';
+  } else {
+    btnIn.disabled  = hasIn;
+    btnOut.disabled = hasOut;
+    if(hasIn && hasOut){
+      badge.textContent='已完成'; badge.className='badge badge-in';
+      info.textContent=`上班：${todayPunches.find(r=>r.type==='in').time} ／ 下班：${todayPunches.find(r=>r.type==='out').time}`;
+    } else if(hasIn){
+      badge.textContent='上班中'; badge.className='badge badge-in';
+      info.textContent=`上班：${todayPunches.find(r=>r.type==='in').time}`;
+    } else if(hasOut){
+      badge.textContent='已下班'; badge.className='badge badge-out';
+      info.textContent=`下班：${todayPunches.find(r=>r.type==='out').time}`;
+    } else {
+      badge.textContent='未上班'; badge.className='badge badge-out';
+      info.textContent='';
+    }
+  }
+
+  // show today's shift box
+  const box=document.getElementById('todayShiftBox');
+  if(shift){
+    box.style.display='flex';
+    box.style.borderColor=shift.color+'55';
+    document.getElementById('tsbIcon').textContent='📋';
+    document.getElementById('tsbName').textContent=shift.name;
+    document.getElementById('tsbName').style.color=shift.color;
+    document.getElementById('tsbTime').textContent=`${shift.start} — ${shift.end}　寬限 ${shift.grace} 分`;
+  } else if(isOff){
+    box.style.display='flex'; box.style.borderColor='rgba(122,110,158,.25)';
+    document.getElementById('tsbIcon').textContent='🌙';
+    document.getElementById('tsbName').textContent='今日休假';
+    document.getElementById('tsbName').style.color='var(--mauve)';
+    document.getElementById('tsbTime').textContent='';
+  } else if(isHoliday){
+    box.style.display='flex'; box.style.borderColor='rgba(176,136,64,.25)';
+    document.getElementById('tsbIcon').textContent='🎌';
+    document.getElementById('tsbName').textContent='今日假日';
+    document.getElementById('tsbName').style.color='var(--amber)';
+    document.getElementById('tsbTime').textContent='';
+  } else if(isFlexible){
+    box.style.display='flex'; box.style.borderColor='rgba(154,120,64,.25)';
+    document.getElementById('tsbIcon').textContent='🕐';
+    document.getElementById('tsbName').textContent='彈性打卡';
+    document.getElementById('tsbName').style.color='var(--amber)';
+    document.getElementById('tsbTime').textContent='可自由打卡，系統自動計算工時';
+  } else {
+    box.style.display='flex'; box.style.borderColor='rgba(180,80,80,.2)';
+    document.getElementById('tsbIcon').textContent='⚠️';
+    document.getElementById('tsbName').textContent='今日尚未排班';
+    document.getElementById('tsbName').style.color='var(--rose)';
+    document.getElementById('tsbTime').textContent='提醒：今日無排班，遲到/加班無法自動計算';
+  }
+
+  // geo block
+  if(settings.geoEnabled && window._geoReady && !window._geoOk){
+    btnIn.disabled=true; btnOut.disabled=true;
+  }
+}
+
+function doPunch(type){
+  const empId = getEmpId();
+  if(!empId){ toast('請先登入','te'); return; }
+
+  if(settings.geoEnabled){
+    if(!window._geoReady){ toast('⏳ 定位取得中，請稍候再試','tw'); return; }
+    if(!window._geoOk){
+      const dist = window._geoDist !== undefined ? `（距離 ${Math.round(window._geoDist)} 公尺）` : '';
+      toast(`❌ 超出打卡範圍 ${dist}，無法打卡`,'te'); return;
+    }
+  }
+
+  const emp = employees.find(e=>e.id===empId);
+  const isFlexible = emp?.flexible === true;
+  const note = document.getElementById('punchNote').value.trim();
+  const now  = new Date();
+  const key  = empId+':'+todayStr();
+  const sid  = schedule[key];
+  const shift = shifts.find(s=>s.id===sid);
+
+  // 只有休假/假日才阻擋打卡，未排班仍可打卡（但無遲到/加班計算）
+  if(sid === 'off'){ toast('今日為休假日，無法打卡','te'); return; }
+  if(sid === 'holiday'){ toast('今日為假日，無法打卡','te'); return; }
+  if(!shift && !isFlexible) toast('⚠️ 今日未排班，將記錄打卡但無法計算遲到/加班','tw');
+
+  // Auto-calculate late minutes (only for punch-in)
+  let lateMin = 0;
+  if(type==='in' && shift){
+    const [sh,sm] = shift.start.split(':').map(Number);
+    const grace   = shift.grace || 0;
+    const nowMin  = now.getHours()*60+now.getMinutes();
+    const startMin= sh*60+sm+grace;
+    if(nowMin > startMin) lateMin = nowMin - startMin;
+  }
+
+  // Auto-calculate overtime hours (only for punch-out)
+  let otHours = 0;
+  if(type==='out' && shift){
+    const [eh,em] = shift.end.split(':').map(Number);
+    const nowMin  = now.getHours()*60+now.getMinutes();
+    let   endMin  = eh*60+em;
+    // Handle overnight shift (end < start means next day)
+    const [sh2,sm2] = shift.start.split(':').map(Number);
+    if(endMin < sh2*60+sm2) endMin += 24*60;
+    if(nowMin > endMin) otHours = Math.round((nowMin-endMin)/60*10)/10;
+  }
+
+  const rec = {
+    id: Date.now(), empId, empName: emp?.name||empId, type,
+    timestamp: now.toISOString(), date: todayStr(),
+    time: `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
+    note,
+    lat:  window._geoLat  || null,
+    lng:  window._geoLng  || null,
+    dist: window._geoDist !== undefined ? Math.round(window._geoDist) : null,
+    lateMin:   lateMin,
+    lateReason: '',
+    otHours:   otHours,
+    otReason:  ''
+  };
+  records.unshift(rec);
+  save('wf_records', records);
+  document.getElementById('punchNote').value='';
+
+  let msg = type==='in' ? `▶ ${emp?.name} 上班打卡` : `■ ${emp?.name} 下班打卡`;
+  if(lateMin > 0) msg += `　⚠️ 遲到 ${lateMin} 分`;
+  if(otHours > 0) msg += `　✚ 加班 ${otHours}h`;
+  toast(msg, type==='in'?'ts':'te');
+  updatePunchUI(); updateStats(); renderTodayRecs(); renderRecords();
+}
+
+
+// ════════════════════════════════════════
+// GEO LOCATION
+// ════════════════════════════════════════
+window._geoReady = false;
+window._geoOk    = false;
+window._geoDist  = undefined;
+window._geoLat   = null;
+window._geoLng   = null;
+
+function initGeo(){
+  const bar = document.getElementById('geoBar');
+  if(!settings.geoEnabled){ bar.style.display='none'; return; }
+  bar.style.display='flex';
+  setGeoStatus('loading');
+  if(!navigator.geolocation){ setGeoStatus('unsupported'); return; }
+  if(window._geoWatchId != null) navigator.geolocation.clearWatch(window._geoWatchId);
+  if(window._geoTimerId) clearInterval(window._geoTimerId);
+  // 低精度（Wi-Fi/IP定位），相容沒有GPS的電腦，速度快
+  window._geoWatchId = navigator.geolocation.watchPosition(onGeoSuccess, onGeoError, {
+    enableHighAccuracy:false, timeout:10000, maximumAge:30000
+  });
+  window._geoTimerId = setInterval(()=>{
+    navigator.geolocation.getCurrentPosition(onGeoSuccess, ()=>{}, {
+      enableHighAccuracy:false, timeout:10000, maximumAge:0
+    });
+  }, 60000);
+}
+
+function refreshGeo(){
+  setGeoStatus('loading');
+  if(!navigator.geolocation){ setGeoStatus('unsupported'); return; }
+  if(window._geoWatchId != null) navigator.geolocation.clearWatch(window._geoWatchId);
+  if(window._geoTimerId) clearInterval(window._geoTimerId);
+  // 立即低精度取得
+  navigator.geolocation.getCurrentPosition(onGeoSuccess, onGeoError, {
+    enableHighAccuracy:false, timeout:10000, maximumAge:0
+  });
+  window._geoWatchId = navigator.geolocation.watchPosition(onGeoSuccess, onGeoError, {
+    enableHighAccuracy:false, timeout:10000, maximumAge:30000
+  });
+  window._geoTimerId = setInterval(()=>{
+    navigator.geolocation.getCurrentPosition(onGeoSuccess, ()=>{}, {
+      enableHighAccuracy:false, timeout:10000, maximumAge:0
+    });
+  }, 60000);
+}
+
+function onGeoSuccess(pos){
+  window._geoLat = pos.coords.latitude;
+  window._geoLng = pos.coords.longitude;
+  window._geoReady = true;
+
+  if(settings.geoLat && settings.geoLng){
+    const dist = calcDist(pos.coords.latitude, pos.coords.longitude, settings.geoLat, settings.geoLng);
+    window._geoDist = dist;
+    const radius = settings.geoRadius || 200;
+    window._geoOk = dist <= radius;
+    setGeoStatus(window._geoOk ? 'ok' : 'out', dist, radius);
+  } else {
+    window._geoOk = true;
+    setGeoStatus('noconfig');
+  }
+  updatePunchUI(); // 定位取得後重新更新按鈕狀態
+}
+
+function onGeoError(err){
+  window._geoReady=true;
+  // timeout 時保留舊的定位狀態，不清除 _geoOk
+  if(err.code !== err.TIMEOUT) window._geoOk=false;
+  setGeoStatus('error', null, null, err.code===err.TIMEOUT?'定位逾時，使用上次位置':err.message);
+  updatePunchUI();
+}
+
+function setGeoStatus(state, dist, radius, errMsg){
+  const icon = document.getElementById('geoIcon');
+  const text = document.getElementById('geoStatusText');
+  const sub  = document.getElementById('geoDistText');
+  const bar  = document.getElementById('geoBar');
+  const btnIn  = document.getElementById('btnIn');
+  const btnOut = document.getElementById('btnOut');
+
+  const states = {
+    loading:     { i:'⏳', t:'定位取得中…',          c:'var(--muted2)', bc:'var(--border2)', ok:false },
+    ok:          { i:'✅', t:'位置確認，可以打卡',      c:'var(--sage)',  bc:'rgba(90,143,110,.25)', ok:true  },
+    out:         { i:'🚫', t:'超出打卡範圍',           c:'var(--rose)',    bc:'rgba(158,79,79,.25)',  ok:false },
+    error:       { i:'⚠️', t:'無法取得定位',           c:'var(--amber)', bc:'rgba(176,136,64,.25)', ok:false },
+    unsupported: { i:'❌', t:'瀏覽器不支援定位',       c:'var(--rose)',    bc:'rgba(158,79,79,.25)',  ok:false },
+    noconfig:    { i:'📍', t:'定位已取得（未設限制）', c:'var(--blueD)','bc':'var(--border2)',    ok:true  },
+  };
+  const s = states[state] || states.loading;
+  icon.textContent = s.i;
+  text.textContent = s.t;
+  text.style.color = s.c;
+  bar.style.borderColor = s.bc;
+
+  if(state==='ok'||state==='noconfig'){
+    sub.textContent = dist!=null ? `距公司約 ${Math.round(dist)} 公尺（允許 ${radius} 公尺內）` : '定位正常';
+  } else if(state==='out'){
+    sub.textContent = `距公司約 ${Math.round(dist)} 公尺，超出 ${Math.round(dist-radius)} 公尺`;
+  } else if(state==='error'){
+    sub.textContent = errMsg || '請確認是否已允許位置存取';
+  } else if(state==='loading'){
+    sub.textContent = '正在取得 GPS 位置…';
+  } else {
+    sub.textContent = '';
+  }
+
+  // enable/disable punch buttons based on geo status
+  const geoBlock = settings.geoEnabled && !s.ok;
+  btnIn.disabled = geoBlock;
+  btnOut.disabled = geoBlock;
+}
+
+function calcDist(lat1,lng1,lat2,lng2){
+  const R=6371000, r=Math.PI/180;
+  const dLat=(lat2-lat1)*r, dLng=(lng2-lng1)*r;
+  const a=Math.sin(dLat/2)**2+Math.cos(lat1*r)*Math.cos(lat2*r)*Math.sin(dLng/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+function toggleGeoFields(){
+  const on = document.getElementById('geoEnabled').checked;
+  document.getElementById('geoFields').style.display = on ? 'block' : 'none';
+  const track = document.getElementById('geoToggleTrack');
+  const thumb = document.getElementById('geoToggleThumb');
+  track.style.background = on ? 'var(--blue)' : 'var(--border2)';
+  thumb.style.left = on ? '23px' : '3px';
+}
+
+function useMyLocation(){
+  if(!navigator.geolocation){ toast('瀏覽器不支援定位','te'); return; }
+  toast('取得位置中…','ti');
+  navigator.geolocation.getCurrentPosition(pos=>{
+    document.getElementById('geoLat').value = pos.coords.latitude.toFixed(6);
+    document.getElementById('geoLng').value = pos.coords.longitude.toFixed(6);
+    const prev = document.getElementById('geoPreview');
+    prev.style.display='block';
+    prev.textContent = `📍 已設定：${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}　精度 ±${Math.round(pos.coords.accuracy)} 公尺`;
+    toast('已填入目前位置','ts');
+  }, ()=>toast('無法取得位置','te'), {enableHighAccuracy:true,timeout:10000});
+}
+
+function applyGeoUI(){
+  const en = !!settings.geoEnabled;
+  document.getElementById('geoEnabled').checked = en;
+  document.getElementById('geoFields').style.display = en ? 'block' : 'none';
+  const track = document.getElementById('geoToggleTrack');
+  const thumb = document.getElementById('geoToggleThumb');
+  if(track){ track.style.background = en ? 'var(--blue)' : 'var(--border2)'; }
+  if(thumb){ thumb.style.left = en ? '23px' : '3px'; }
+  if(settings.geoLat) document.getElementById('geoLat').value = settings.geoLat;
+  if(settings.geoLng) document.getElementById('geoLng').value = settings.geoLng;
+  if(settings.geoRadius) document.getElementById('geoRadius').value = settings.geoRadius;
+}
+
+// ════════════════════════════════════════
+// STATS
+// ════════════════════════════════════════
+function updateStats(){
+  const today=todayStr(); const month=monthStr();
+  const empId = getEmpId();
+  if(!empId) return;
+
+  document.getElementById('sTodayAll').textContent=records.filter(r=>r.date===today).length;
+  const inPeople=new Set(records.filter(r=>r.date===today&&r.type==='in').map(r=>r.empId));
+  document.getElementById('sTodayIn').textContent=inPeople.size;
+
+  let ms=0;
+  const et=records.filter(r=>r.empId===empId&&r.date===today).slice().reverse();
+  for(let i=0;i<et.length;i++){
+    if(et[i].type==='in'){
+      const nx=et[i+1];
+      if(nx&&nx.type==='out') ms+=new Date(nx.timestamp)-new Date(et[i].timestamp);
+      else if(!nx) ms+=Date.now()-new Date(et[i].timestamp);
+    }
+  }
+  document.getElementById('sMyHours').textContent=(ms/3600000).toFixed(1)+'h';
+  const mDays=new Set(records.filter(r=>r.empId===empId&&r.date.startsWith(month)&&r.type==='in').map(r=>r.date));
+  document.getElementById('sMonthDays').textContent=mDays.size;
+}
+
+// ════════════════════════════════════════
+// RECORDS RENDER
+// ════════════════════════════════════════
+function renderTodayRecs(){
+  const today = todayStr();
+  const isAdminUser = currentUser?.role === 'admin';
+  let list = records.filter(r => r.date === today);
+  // 員工只看自己的今日紀錄
+  if(!isAdminUser && currentUser?.id){
+    list = list.filter(r => r.empId === currentUser.id);
+  }
+  const el = document.getElementById('todayRecList');
+  if(!el) return;
+  if(!list.length){ el.innerHTML='<div class="empty">今日尚無打卡</div>'; return; }
+  el.innerHTML = list.map(r => recRowHtml(r)).join('');
+}
+function onDateFilterChange(){
+  // When manual date selected, clear tab filter
+  setFilterTab('all');
+  renderRecords();
+}
+
+function clearDateFilter(){
+  document.getElementById('filterDateFrom').value = '';
+  document.getElementById('filterDateTo').value   = '';
+  renderRecords();
+}
+
+function setFilterTab(f){
+  recFilter = f;
+  document.querySelectorAll('.ftab').forEach(t=>t.classList.remove('active'));
+  const active = [...document.querySelectorAll('.ftab')].find(t=>t.textContent.trim()==={
+    all:'全部',today:'今日',thisweek:'本週',thismonth:'本月',in:'上班',out:'下班'
+  }[f]);
+  if(active) active.classList.add('active');
+}
+
+function getWeekRange(){
+  const now = new Date();
+  const day = now.getDay(); // 0=Sun
+  const diffToMon = (day === 0) ? -6 : 1 - day;
+  const mon = new Date(now); mon.setDate(now.getDate() + diffToMon);
+  const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  return { from: fmt(mon), to: fmt(sun) };
+}
+
+function renderRecords(){
+  const today = todayStr();
+  const isAdminUser = currentUser?.role === 'admin';
+  const filterEmp = isAdminUser
+    ? (document.getElementById('filterEmpRec')?.value || '')
+    : (currentUser?.id || '');
+
+  let dateFrom = document.getElementById('filterDateFrom')?.value || '';
+  let dateTo   = document.getElementById('filterDateTo')?.value   || '';
+
+  // Tab shortcuts override manual date
+  if(recFilter === 'today'){
+    dateFrom = dateTo = today;
+  } else if(recFilter === 'thisweek'){
+    const r = getWeekRange();
+    dateFrom = r.from; dateTo = r.to;
+  } else if(recFilter === 'thismonth'){
+    const now = new Date();
+    dateFrom = `${now.getFullYear()}-${pad(now.getMonth()+1)}-01`;
+    dateTo   = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(new Date(now.getFullYear(),now.getMonth()+1,0).getDate())}`;
+  }
+
+  let list = [...records];
+  if(filterEmp) list = list.filter(r => r.empId === filterEmp);
+  if(recFilter === 'in')        list = list.filter(r => r.type === 'in');
+  if(recFilter === 'out')       list = list.filter(r => r.type === 'out');
+  if(recFilter === 'late')      list = list.filter(r => r.lateMin > 0);
+  if(recFilter === 'ot')        list = list.filter(r => r.otHours > 0);
+  if(dateFrom) list = list.filter(r => r.date >= dateFrom);
+  if(dateTo)   list = list.filter(r => r.date <= dateTo);
+
+  // Summary
+  const sumEl = document.getElementById('recSummary');
+  if(sumEl){
+    const inCnt  = list.filter(r=>r.type==='in').length;
+    const outCnt = list.filter(r=>r.type==='out').length;
+    const range  = (dateFrom||dateTo) ? `${dateFrom||'…'} ～ ${dateTo||'…'}　` : '';
+    sumEl.textContent = list.length
+      ? `${range}共 ${list.length} 筆　上班 ${inCnt} 筆　下班 ${outCnt} 筆`
+      : '';
+  }
+
+  const el = document.getElementById('allRecList');
+  if(!el) return;
+  if(!list.length){ el.innerHTML='<div class="empty">暫無紀錄</div>'; return; }
+  el.innerHTML = list.map(r => recRowHtml(r, isAdminUser)).join('');
+}
+
+function setFilter(f, btn){
+  recFilter = f;
+  document.querySelectorAll('.ftab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  // Clear manual date inputs when clicking tab
+  if(['today','thisweek','thismonth'].includes(f)){
+    document.getElementById('filterDateFrom').value = '';
+    document.getElementById('filterDateTo').value   = '';
+  }
+  renderRecords();
+}
+
+// ════════════════════════════════════════
+// RECORDS RENDER
+// ════════════════════════════════════════
+function recRowHtml(r, showDel=false){
+  const geoTag  = r.dist!=null ? ` · 📍${r.dist}m` : '';
+  const manualTag = r.isManual ? `<span style="font-size:.65rem;padding:.1rem .4rem;border-radius:4px;background:rgba(90,80,138,.12);color:var(--mauve);margin-left:.3rem;">補登</span>` : '';
+  const lateTag = r.lateMin  > 0 ? `<span class="tag-late">遲到 ${r.lateMin}分${r.lateReason?' · '+r.lateReason:''}</span> ` : '';
+  const otTag   = r.otHours  > 0 ? `<span class="tag-ot">加班 ${r.otHours}h${r.otReason?' · '+r.otReason:''}</span> ` : '';
+  const isAdminUser = currentUser?.role === 'admin';
+  return `<div class="rec-row" style="grid-template-columns:8px 1fr auto auto auto auto;">
+    <div class="rec-dot ${r.type==='in'?'dot-in':'dot-out'}"></div>
+    <div>
+      <div class="rec-name">${r.empName}${manualTag}</div>
+      <div class="rec-sub">${r.type==='in'?'🟢 上班':'🔴 下班'}${r.note?' · '+r.note:''}${geoTag}</div>
+      ${lateTag||otTag ? `<div style="margin-top:.2rem;display:flex;gap:.3rem;flex-wrap:wrap;">${lateTag}${otTag}</div>` : ''}
+    </div>
+    <div>
+      <div class="rec-time">${r.time}</div>
+      <div class="rec-date">${r.date}</div>
+    </div>
+    ${isAdminUser ? `<button class="rec-edit" onclick="openRecEdit(${r.id})" data-tip="編輯備註／遲到／加班">✏️</button>` : ''}
+    ${showDel&&isAdminUser ? `<button class="rec-del" onclick="delRec(${r.id})" data-tip="刪除此筆紀錄">✕</button>` : ''}
+  </div>`;
+}
+function delRec(id){
+  records=records.filter(r=>r.id!==id);
+  save('wf_records',records);
+  renderTodayRecs(); renderRecords(); updateStats();
+  toast('已刪除','ti');
+}
+// ════════════════════════════════════════
+// 加班登錄
+// ════════════════════════════════════════
+function openOvertimeModal(){
+  const sel = document.getElementById('otEmpSel');
+  sel.innerHTML = employees.map(e=>`<option value="${e.id}">${e.name}</option>`).join('');
+  document.getElementById('otDate').value = todayStr();
+  document.getElementById('otHours').value = '1';
+  document.getElementById('otReason').value = '';
+  openModal('overtimeModal');
+}
+
+function openManualPunchModal(){
+  const sel = document.getElementById('mpEmpSel');
+  sel.innerHTML = employees.map(e=>`<option value="${e.id}">${e.name}</option>`).join('');
+  document.getElementById('mpDate').value = todayStr();
+  document.getElementById('mpTime').value = '';
+  document.getElementById('mpNote').value = '';
+  document.getElementById('mpType').value = 'in';
+  openModal('manualPunchModal');
+}
+
+function saveManualPunch(){
+  const empId = document.getElementById('mpEmpSel').value;
+  const date  = document.getElementById('mpDate').value;
+  const type  = document.getElementById('mpType').value;
+  const time  = document.getElementById('mpTime').value.trim();
+  const note  = document.getElementById('mpNote').value.trim();
+  if(!empId||!date){ toast('請選擇員工與日期','te'); return; }
+  if(!validTime(time)){ toast('請輸入正確時間（HH:MM）','te'); return; }
+
+  const emp = employees.find(e=>e.id===empId);
+  const key = empId+':'+date;
+  const sid = schedule[key];
+  const shift = shifts.find(s=>s.id===sid);
+
+  // 計算遲到（補登上班）
+  let lateMin = 0;
+  if(type==='in' && shift){
+    const [sh,sm] = shift.start.split(':').map(Number);
+    const grace = shift.grace||0;
+    const [th,tm] = time.split(':').map(Number);
+    const nowMin = th*60+tm;
+    const startMin = sh*60+sm+grace;
+    if(nowMin > startMin) lateMin = nowMin - startMin;
+  }
+
+  // 計算加班（補登下班）
+  let otHours = 0;
+  if(type==='out' && shift){
+    const [eh,em] = shift.end.split(':').map(Number);
+    const [sh2,sm2] = shift.start.split(':').map(Number);
+    const [th,tm] = time.split(':').map(Number);
+    let endMin = eh*60+em;
+    if(endMin < sh2*60+sm2) endMin += 24*60;
+    const nowMin = th*60+tm;
+    if(nowMin > endMin) otHours = Math.round((nowMin-endMin)/60*10)/10;
+  }
+
+  const rec = {
+    id: Date.now(), empId, empName: emp?.name||empId,
+    type,
+    timestamp: new Date(date+'T'+time).toISOString(),
+    date, time: time+':00',
+    note: note || '（管理員補登）',
+    lateMin, lateReason: '',
+    otHours, otReason: '',
+    lat: null, lng: null, dist: null,
+    isManual: true,
+  };
+  records.unshift(rec);
+  // Sort by date+time
+  records.sort((a,b) => (b.date+b.time).localeCompare(a.date+a.time));
+  save('wf_records', records);
+  closeModal('manualPunchModal');
+  renderRecords(); renderTodayRecs(); updateStats();
+  toast(`✅ 已補登 ${emp?.name} ${type==='in'?'上班':'下班'} ${date} ${time}`,'ts');
+}
+function saveOvertime(){
+  const empId  = document.getElementById('otEmpSel').value;
+  const date   = document.getElementById('otDate').value;
+  const hours  = parseFloat(document.getElementById('otHours').value)||0;
+  const reason = document.getElementById('otReason').value.trim();
+  if(!empId||!date){ toast('請選擇員工與日期','te'); return; }
+  if(hours<=0){ toast('請輸入有效加班時數','te'); return; }
+  const emp = employees.find(e=>e.id===empId);
+  const now = new Date();
+  const rec = {
+    id: Date.now(), empId, empName: emp?.name||empId,
+    type: 'ot', timestamp: now.toISOString(), date,
+    time: `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
+    note: reason, otHours: hours, otReason: reason,
+    lateMin: 0, lateReason: '', lat: null, lng: null, dist: null
+  };
+  records.unshift(rec);
+  save('wf_records', records);
+  closeModal('overtimeModal');
+  renderRecords(); renderTodayRecs();
+  toast(`已登錄 ${emp?.name} 加班 ${hours}h`,'ts');
+}
+// ════════════════════════════════════════
+// 編輯打卡紀錄（管理員）
+// ════════════════════════════════════════
+function openRecEdit(id){
+  const r = records.find(rec=>rec.id===id);
+  if(!r){ toast('找不到紀錄','te'); return; }
+  document.getElementById('recEditId').value         = id;
+  document.getElementById('recEditNote').value       = r.note||'';
+  document.getElementById('recEditOtHours').value    = r.otHours||0;
+  document.getElementById('recEditOtReason').value   = r.otReason||'';
+  document.getElementById('recEditLateMin').value    = r.lateMin||0;
+  document.getElementById('recEditLateReason').value = r.lateReason||'';
+  document.getElementById('recEditOvertimeBlock').style.display = (r.type==='out'||r.type==='ot')?'block':'none';
+  document.getElementById('recEditLateBlock').style.display     = r.type==='in'?'block':'none';
+  openModal('recEditModal');
+}
+function saveRecEdit(){
+  const id  = parseInt(document.getElementById('recEditId').value);
+  const idx = records.findIndex(r=>r.id===id);
+  if(idx===-1){ toast('找不到紀錄','te'); return; }
+  records[idx] = {
+    ...records[idx],
+    note:       document.getElementById('recEditNote').value.trim(),
+    otHours:    parseFloat(document.getElementById('recEditOtHours').value)||0,
+    otReason:   document.getElementById('recEditOtReason').value.trim(),
+    lateMin:    parseInt(document.getElementById('recEditLateMin').value)||0,
+    lateReason: document.getElementById('recEditLateReason').value.trim(),
+  };
+  save('wf_records', records);
+  closeModal('recEditModal');
+  renderRecords(); renderTodayRecs();
+  toast('紀錄已更新','ts');
+}
+// ════════════════════════════════════════
+
+// 依「畫面上的篩選」決定匯出範圍:員工 + 起訖日期(或本日/本週/本月分頁;
+// 都沒選才用月份框;再沒有才全部)。回傳 {list, dateFrom, dateTo, label, ym}
+function getExportScope(){
+  const from0 = document.getElementById('filterDateFrom')?.value || '';
+  const to0   = document.getElementById('filterDateTo')?.value   || '';
+  const ms    = document.getElementById('exportMonth')?.value    || '';
+  const emp   = document.getElementById('filterEmpRec')?.value   || '';
+  let dateFrom='', dateTo='', label='全部', ym='';
+
+  if(from0 || to0){
+    dateFrom=from0; dateTo=to0; label=(from0||'…')+'~'+(to0||'…'); ym=(from0||to0).slice(0,7);
+  } else if(recFilter==='today'){
+    const t=todayStr(); dateFrom=dateTo=t; label=t; ym=t.slice(0,7);
+  } else if(recFilter==='thisweek'){
+    const r=getWeekRange(); dateFrom=r.from; dateTo=r.to; label=r.from+'~'+r.to; ym=r.from.slice(0,7);
+  } else if(recFilter==='thismonth'){
+    const n=new Date(); const mm=`${n.getFullYear()}-${pad(n.getMonth()+1)}`;
+    dateFrom=mm+'-01'; dateTo=mm+'-'+pad(new Date(n.getFullYear(),n.getMonth()+1,0).getDate());
+    label=mm; ym=mm;
+  } else if(ms){
+    dateFrom=ms+'-01'; dateTo=ms+'-31'; label=ms; ym=ms;
+  }
+
+  let list=[...records];
+  if(emp)      list=list.filter(r=>r.empId===emp);
+  if(dateFrom) list=list.filter(r=>r.date>=dateFrom);
+  if(dateTo)   list=list.filter(r=>r.date<=dateTo);
+  return {list, dateFrom, dateTo, label, ym, emp};
+}
+
+function exportSalaryReport(){
+  // 月份優先序:月份框 → 畫面日期/分頁篩選推得的月份 → 上個月
+  const scope = getExportScope();
+  const now = new Date();
+  const lastMonth = new Date(now.getFullYear(), now.getMonth()-1, 1);
+  const defaultYm = lastMonth.getFullYear()+'-'+String(lastMonth.getMonth()+1).padStart(2,'0');
+  const ym = scope.ym || defaultYm;
+  if(!ym){ toast('請先選擇月份','te'); return; }
+
+  const monthRecords = records.filter(r => r.date.startsWith(ym));
+  
+  const empStats = employees.map(emp => {
+    const empRecs = monthRecords.filter(r => r.empId === emp.id);
+    const schedDays = Object.entries(schedule)
+      .filter(([k,v]) => k.startsWith(emp.id+':') && k.includes(ym) && v !== 'off' && v !== 'holiday').length;
+    const offDays = Object.entries(schedule)
+      .filter(([k,v]) => k.startsWith(emp.id+':') && k.includes(ym) && v === 'off').length;
+    const attendDates = new Set(empRecs.filter(r=>r.type==='in').map(r=>r.date));
+    const attendDays = attendDates.size;
+    const absentDays = Math.max(0, schedDays - attendDays);
+    const lateRecs = empRecs.filter(r => r.lateMin > 0);
+    const otRecs = empRecs.filter(r => r.otHours > 0);
+    let workHours = 0;
+    const inRecs = empRecs.filter(r=>r.type==='in').sort((a,b)=>a.date.localeCompare(b.date));
+    const outRecs = empRecs.filter(r=>r.type==='out').sort((a,b)=>a.date.localeCompare(b.date));
+    inRecs.forEach(inR => {
+      const outR = outRecs.find(o => o.date === inR.date);
+      if(outR){
+        const [ih,im] = inR.time.split(':').map(Number);
+        const [oh,om] = outR.time.split(':').map(Number);
+        workHours += Math.max(0, (oh*60+om - ih*60-im) / 60);
+      }
+    });
+    return {
+      '員工姓名': emp.name,
+      '員工類型': emp.empType === 'pt' ? 'PT 兼職' : 'FT 全職',
+      '部門': emp.dept || '—',
+      '月份': ym,
+      '排班天數': schedDays,
+      '休假天數': offDays,
+      '出勤天數': attendDays,
+      '缺勤天數': absentDays,
+      '實際工時(h)': Math.round(workHours * 10) / 10,
+      '遲到次數': lateRecs.length,
+      '遲到總分鐘': lateRecs.reduce((s,r) => s+(r.lateMin||0), 0),
+      '加班次數': otRecs.length,
+      '加班總時數': Math.round(otRecs.reduce((s,r) => s+(r.otHours||0), 0) * 10) / 10,
+    };
+  });
+
+  const ws = XLSX.utils.json_to_sheet(empStats);
+  ws['!cols'] = [{wch:10},{wch:8},{wch:8},{wch:8},{wch:8},{wch:8},{wch:8},{wch:8},{wch:10},{wch:8},{wch:10},{wch:8},{wch:10}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, ym+' 薪資報表');
+
+  const detail = monthRecords.map(r => {
+    const emp = employees.find(e=>e.id===r.empId);
+    const sid = schedule[r.empId+':'+r.date];
+    const sh = shifts.find(s=>s.id===sid);
+    return {
+      '員工': r.empName,
+      '類型': emp ? (emp.empType==='pt'?'PT':'FT') : '',
+      '日期': r.date,
+      '打卡類型': r.type==='in'?'上班':r.type==='out'?'下班':r.type==='ot'?'加班':'其他',
+      '時間': r.time,
+      '班別': sh ? sh.name : (sid==='off'?'休假':''),
+      '遲到分鐘': r.lateMin||0,
+      '加班時數': r.otHours||0,
+      '備註': r.note||'',
+      '方式': r.isManual?'補登':'正常',
+    };
+  });
+  if(detail.length){
+    const ws2 = XLSX.utils.json_to_sheet(detail);
+    ws2['!cols'] = [{wch:10},{wch:6},{wch:12},{wch:8},{wch:10},{wch:6},{wch:8},{wch:8},{wch:16},{wch:6}];
+    XLSX.utils.book_append_sheet(wb, ws2, '打卡明細');
+  }
+
+  XLSX.writeFile(wb, ym+'_薪資報表.xlsx');
+  toast('✓ '+ym+' 薪資報表已匯出', 'ts');
+}
+
+function exportExcel(){
+  const scope=getExportScope();
+  const list=scope.list;
+  if(!list.length){toast('此範圍('+scope.label+')無資料可匯出','tw');return;}
+
+  const wb=XLSX.utils.book_new();
+
+  // ── 主表:每日出勤(一天一列,上/下班分欄 + 自動算工時)──
+  const hm2min = t => { if(!t) return null; const [h,m]=t.split(':').map(Number); return h*60+m; };
+  const min2hm = v => String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0');
+  const days={};   // key: empId + '|' + date
+  list.forEach(r=>{
+    const k=r.empId+'|'+r.date;
+    if(!days[k]) days[k]={empId:r.empId, empName:r.empName, date:r.date, ins:[], outs:[], otHours:0, lateMin:0, notes:[]};
+    const d=days[k];
+    if(r.type==='in')  d.ins.push(r);
+    if(r.type==='out') d.outs.push(r);
+    if(r.otHours>0) d.otHours+=r.otHours;
+    if(r.lateMin>0)  d.lateMin=Math.max(d.lateMin, r.lateMin);
+    if(r.note) d.notes.push(r.note);
+  });
+  const daily=Object.values(days).sort((a,b)=> a.empName.localeCompare(b.empName) || a.date.localeCompare(b.date))
+    .map(d=>{
+      const emp=employees.find(e=>e.id===d.empId);
+      const sid=schedule[d.empId+':'+d.date];
+      const shift=shifts.find(s=>s.id===sid);
+      const inT  = d.ins.length  ? d.ins.map(r=>r.time).sort()[0] : '';                    // 最早上班
+      const outT = d.outs.length ? d.outs.map(r=>r.time).sort().slice(-1)[0] : '';         // 最晚下班
+      let workH='';
+      if(inT && outT){
+        let mi=hm2min(inT), mo=hm2min(outT);
+        if(mo<mi) mo+=24*60;                 // 跨日
+        workH=Math.round((mo-mi)/60*100)/100;
+      }
+      const manual=[...d.ins,...d.outs].some(r=>r.isManual);
+      return{
+        '員工姓名': d.empName,
+        '員工類型': emp?.empType==='pt'?'PT':'FT',
+        '部門':     emp?.dept||'—',
+        '日期':     d.date,
+        '班別':     shift?shift.name:(sid==='off'?'休假':sid==='holiday'?'假日':'—'),
+        '上班時間': inT||'—',
+        '下班時間': outT||'—',
+        '工時(h)':  workH===''?'—':workH,
+        '遲到分鐘': d.lateMin||0,
+        '加班時數': d.otHours||0,
+        '備註':     d.notes.join(' / '),
+        '資料狀態': (inT&&outT)?'完整':(inT||outT)?'缺打卡':'—',
+        '補登':     manual?'是':'',
+      };
+    });
+  const wsD=XLSX.utils.json_to_sheet(daily);
+  wsD['!cols']=[{wch:10},{wch:6},{wch:8},{wch:12},{wch:8},{wch:9},{wch:9},{wch:8},{wch:8},{wch:8},{wch:18},{wch:8},{wch:6}];
+  XLSX.utils.book_append_sheet(wb,wsD,'每日出勤');
+
+  // ── 稽核用:逐筆原始打卡 ──
+  const data=list.slice().sort((a,b)=> a.empName.localeCompare(b.empName) || a.date.localeCompare(b.date) || (a.time||'').localeCompare(b.time||'')).map(r=>{
+    const key=r.empId+':'+r.date;
+    const sid=schedule[key];
+    const shift=shifts.find(s=>s.id===sid);
+    const emp=employees.find(e=>e.id===r.empId);
+    const typeLabel=r.type==='in'?'上班打卡':r.type==='out'?'下班打卡':r.type==='ot'?'加班登錄':'其他';
+    return{
+      '員工姓名': r.empName,
+      '員工類型': emp?.empType==='pt'?'PT':'FT',
+      '部門':     emp?.dept||'—',
+      '班別':     shift?shift.name:(sid==='off'?'休假':sid==='holiday'?'假日':'—'),
+      '打卡類型': typeLabel,
+      '日期':     r.date,
+      '時間':     r.time,
+      '遲到分鐘': r.lateMin||0,
+      '遲到原因': r.lateReason||'',
+      '加班時數': r.otHours||0,
+      '加班原因': r.otReason||'',
+      '備註':     r.note||'',
+    };
+  });
+  const ws=XLSX.utils.json_to_sheet(data);
+  ws['!cols']=[{wch:10},{wch:6},{wch:8},{wch:8},{wch:8},{wch:12},{wch:10},{wch:8},{wch:16},{wch:8},{wch:16},{wch:18}];
+  XLSX.utils.book_append_sheet(wb,ws,'打卡明細(原始)');
+
+  // Second sheet: 區間彙總 per employee(只要有選範圍就產出)
+  if(scope.dateFrom || scope.dateTo){
+    const empMap={};
+    list.forEach(r=>{
+      if(!empMap[r.empId]) empMap[r.empId]={
+        '員工姓名':r.empName,
+        '部門':employees.find(e=>e.id===r.empId)?.dept||'—',
+        '出勤天數':new Set(),
+        '遲到次數':0,'總遲到分鐘':0,
+        '加班次數':0,'總加班時數':0,
+      };
+      const m=empMap[r.empId];
+      if(r.type==='in') m['出勤天數'].add(r.date);
+      if(r.lateMin>0){ m['遲到次數']++; m['總遲到分鐘']+=r.lateMin; }
+      if(r.otHours>0){ m['加班次數']++; m['總加班時數']+=r.otHours; }
+    });
+    const summary=Object.values(empMap).map(m=>({
+      '員工姓名':m['員工姓名'],'部門':m['部門'],
+      '出勤天數':m['出勤天數'].size,
+      '遲到次數':m['遲到次數'],'總遲到分鐘':m['總遲到分鐘'],
+      '加班次數':m['加班次數'],'總加班時數':m['總加班時數'],
+    }));
+    const ws2=XLSX.utils.json_to_sheet(summary);
+    ws2['!cols']=[{wch:10},{wch:8},{wch:8},{wch:8},{wch:10},{wch:8},{wch:10}];
+    XLSX.utils.book_append_sheet(wb,ws2,'區間彙總');
+  }
+
+  const fnLabel=(scope.label==='全部')?'全部':scope.label.replace(/[~…]/g,'_');
+  XLSX.writeFile(wb, `打卡紀錄_${fnLabel}.xlsx`);
+  toast('✓ Excel 已匯出('+scope.label+')','ts');
+}
+
+// ════════════════════════════════════════
+// SETTINGS
+// ════════════════════════════════════════
+// ════════════════════════════════════════
+// 備份 / 還原
+// ════════════════════════════════════════
+function exportBackup(auto){
+  const backup = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    employees,
+    shifts,
+    schedule,
+    records,
+    settings,
+    empPasswords,
+  };
+  const json = JSON.stringify(backup, null, 2);
+  const blob = new Blob([json], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  const date = new Date().toISOString().slice(0,10);
+  a.download = `${auto?'自動備份_':'WellFit打卡系統備份_'}${date}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+  toast(auto ? '🗄️ 已自動備份今日資料到「下載」資料夾' : '✅ 備份已匯出','ts');
+}
+
+// 每天第一次開啟時,自動下載一份備份到「下載」資料夾(防清快取/裝置遺失)。
+// 共用單機模式的資料只存在本機,這是最實際的保命機制。
+function autoBackupDaily(){
+  try{
+    if(settings && settings.autoBackup === false) return;   // 可由設定關閉
+    if(!(records.length || employees.length)) return;        // 無資料不備份
+    const today = todayStr();
+    if(localStorage.getItem('wf_lastAutoBackup') === today) return;  // 今天已備份過
+    exportBackup(true);
+    localStorage.setItem('wf_lastAutoBackup', today);
+  }catch(e){ /* 備份失敗不影響主程式 */ }
+}
+
+function importBackup(input){
+  const file = input.files[0];
+  if(!file){ return; }
+  const reader = new FileReader();
+  reader.onload = function(e){
+    try {
+      const data = JSON.parse(e.target.result);
+      if(!data.version || !data.employees){
+        toast('❌ 檔案格式不正確','te'); return;
+      }
+      // Restore all data
+      employees    = data.employees    || [];
+      shifts       = data.shifts       || [];
+      schedule     = data.schedule     || {};
+      records      = data.records      || [];
+      settings     = data.settings     || {adminPwd:'eprsay8g9y'};
+      empPasswords = data.empPasswords || {};
+      // Save to localStorage
+      save('wf_employees',   employees);
+      save('wf_shifts',      shifts);
+      save('wf_schedule',    schedule);
+      save('wf_records',     records);
+      save('wf_settings',    settings);
+      save('wf_empPwd',      empPasswords);
+      // Re-render
+      renderEmpList(); renderEmpSel(); renderShiftList();
+      renderDragPanel(); renderRecords(); renderTodayRecs();
+      updateStats(); renderAllRecFilterOpts();
+      const info = document.getElementById('backupInfo');
+      if(info) info.textContent = `✅ 已還原：${employees.length} 名員工、${shifts.length} 個班別、${records.length} 筆紀錄（備份時間：${data.exportedAt?.slice(0,10)||'不明'}）`;
+      toast(`✅ 還原成功！${employees.length} 名員工、${records.length} 筆紀錄`,'ts');
+    } catch(err) {
+      toast('❌ 還原失敗：' + err.message,'te');
+    }
+    input.value = ''; // reset file input
+  };
+  reader.readAsText(file);
+}
+
+function saveSettings(){
+  const np=document.getElementById('newAdminPwd').value.trim();
+  if(np) settings.adminPwd=np;
+  settings.geoEnabled = document.getElementById('geoEnabled').checked;
+  settings.geoLat     = parseFloat(document.getElementById('geoLat').value) || null;
+  settings.geoLng     = parseFloat(document.getElementById('geoLng').value) || null;
+  settings.geoRadius  = parseInt(document.getElementById('geoRadius').value) || 200;
+  save('wf_settings',settings);
+  document.getElementById('newAdminPwd').value='';
+  toast('設定已儲存','ts');
+  initGeo(); // re-evaluate geo with new settings
+}
+
+// ════════════════════════════════════════
+// TOAST
+// ════════════════════════════════════════
+// ════════════════════════════════════════
+// NAV TOOLTIP
+// ════════════════════════════════════════
+(function(){
+  const tip = document.getElementById('js-tooltip');
+  if(!tip) return;
+  document.addEventListener('mouseover', e => {
+    const btn = e.target.closest('.nav-btn[data-tip]');
+    if(!btn){ tip.style.display='none'; return; }
+    const rect = btn.getBoundingClientRect();
+    tip.textContent = btn.getAttribute('data-tip');
+    tip.style.display = 'block';
+    // Position: first show to measure, then place
+    tip.style.left = (rect.right + 10) + 'px';
+    tip.style.top  = (rect.top + rect.height/2 - tip.offsetHeight/2) + 'px';
+  });
+  document.addEventListener('mouseout', e => {
+    const btn = e.target.closest('.nav-btn[data-tip]');
+    if(btn && !btn.contains(e.relatedTarget)) tip.style.display='none';
+  });
+
+
+  // ── 忘記打卡提醒 ──
+  function checkPunchReminder(){
+    const user = currentUser;
+    if(!user || user.role === 'admin') return;
+    const today = getTodayStr();
+    const todayRecords = records.filter(r => r.empId === user.id && r.date === today);
+    const hasIn = todayRecords.some(r => r.type === 'in');
+    const hasOut = todayRecords.some(r => r.type === 'out');
+    
+    // 取得今日班別
+    const key = user.id + ':' + today;
+    const sid = schedule[key];
+    if(!sid || sid === 'off' || sid === 'holiday') return;
+    const shift = shifts.find(s => s.id === sid);
+    if(!shift) return;
+    
+    const now = new Date();
+    const [endH, endM] = shift.endTime.split(':').map(Number);
+    const endMin = endH * 60 + endM;
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    
+    // 上班時間到了但沒打上班卡
+    const [startH, startM] = shift.startTime.split(':').map(Number);
+    const startMin = startH * 60 + startM;
+    const lateLimit = (shifts.find(s=>s.id===sid)?.lateLimit || 5);
+    if(nowMin >= startMin + lateLimit && !hasIn){
+      showPunchReminder('⚠️ 你還沒打上班卡！', '班別 ' + shift.name + ' 上班時間 ' + shift.startTime + '，請盡快打卡');
+    }
+    // 下班時間到了但沒打下班卡（且已打上班卡）
+    else if(nowMin >= endMin && hasIn && !hasOut){
+      showPunchReminder('⚠️ 你還沒打下班卡！', '班別 ' + shift.name + ' 下班時間 ' + shift.endTime + '，請記得打卡');
+    }
+  }
+
+  function showPunchReminder(title, msg){
+    // 避免重複通知
+    const key = 'reminder_' + getTodayStr() + '_' + title;
+    if(sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+    
+    // 瀏覽器通知
+    if('Notification' in window && Notification.permission === 'granted'){
+      new Notification(title, { body: msg, icon: '🕐' });
+    }
+    // 頁面內 toast 提醒
+    toast(title + ' ' + msg, 'tw', 8000);
+  }
+
+  function initPunchReminder(){
+    // 請求通知權限
+    if('Notification' in window && Notification.permission === 'default'){
+      Notification.requestPermission();
+    }
+    // 每分鐘檢查一次
+    setInterval(checkPunchReminder, 60000);
+    // 頁面載入時也立即檢查
+    setTimeout(checkPunchReminder, 3000);
+  }
+
+})();
+
+function toast(msg,type='ti'){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.className=`toast ${type} show`;
+  clearTimeout(el._t);
+  el._t=setTimeout(()=>el.classList.remove('show'),2800);
+}
+</script>
+<!-- 編輯員工 -->
+<div class="modal-bg" id="editEmpModal">
+  <div class="modal" style="width:380px;">
+    <h2>✏️ 編輯<span>員工</span></h2>
+    <input type="hidden" id="editEmpIdx">
+    <div class="fgrid fg2" style="margin-bottom:.75rem;">
+      <div class="fgrp"><label>姓名</label><input type="text" id="editEmpName"></div>
+      <div class="fgrp">
+        <label>部門</label>
+        <select id="editEmpDept">
+          <option value="業務部">業務部</option>
+          <option value="營運部">營運部</option>
+          <option value="財務部">財務部</option>
+          <option value="人資部">人資部</option>
+          <option value="客服部">客服部</option>
+        </select>
+      </div>
+    </div>
+    <div class="fgrid fg2" style="margin-bottom:.9rem;">
+      <div class="fgrp">
+        <label>類型</label>
+        <select id="editEmpType">
+          <option value="ft">全職 FT</option>
+          <option value="pt">兼職 PT</option>
+        </select>
+      </div>
+      <div class="fgrp">
+        <label>　</label>
+        <div style="display:flex;align-items:center;gap:.5rem;padding:.55rem 0;">
+          <label class="toggle-wrap" style="width:34px;height:20px;">
+            <input type="checkbox" id="editEmpFlexible">
+            <span class="toggle-track" style="border-radius:10px;"></span>
+            <span class="toggle-thumb" style="width:14px;height:14px;top:3px;left:3px;"></span>
+          </label>
+          <span style="font-size:.82rem;">彈性打卡</span>
+        </div>
+      </div>
+    </div>
+    <div style="margin-bottom:.9rem;">
+      <div style="font-size:.75rem;font-weight:600;color:var(--muted2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.5rem;">重設密碼</div>
+      <input type="password" id="editEmpPwd" placeholder="輸入新密碼（留空不變更）">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-gold" style="flex:1;" onclick="saveEditEmp()">💾 儲存</button>
+      <button class="btn btn-ghost" onclick="closeModal('editEmpModal')">取消</button>
+    </div>
+  </div>
+</div>
+</body></html>
